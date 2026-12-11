@@ -1,0 +1,46 @@
+{
+  "description": "Golden allele harmonisation & palindromic/mismatch fixture",
+  "cases": [
+    {
+      "ea1": "A",
+      "oa1": "G",
+      "ea2": "A",
+      "oa2": "G",
+      "expected": "IDENTICAL"
+    },
+    {
+      "ea1": "A",
+      "oa1": "G",
+      "ea2": "G",
+      "oa2": "A",
+      "expected": "SWAPPED"
+    },
+    {
+      "ea1": "A",
+      "oa1": "G",
+      "ea2": "T",
+      "oa2": "C",
+      "expected": "STRAND_FLIP"
+    },
+    {
+      "ea1": "A",
+      "oa1": "G",
+      "ea2": "C",
+      "oa2": "T",
+      "expected": "STRAND_FLIP_SWAPPED"
+    },
+    {
+      "ea1": "A",
+      "oa1": "T",
+      "ea2": "A",
+      "oa2": "T",
+      "expected": "PALINDROMIC"
+    }
+  ],
+  "incompatible_case": {
+    "ea1": "A",
+    "oa1": "G",
+    "ea2": "A",
+    "oa2": "C"
+  }
+}

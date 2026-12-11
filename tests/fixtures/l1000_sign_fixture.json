@@ -1,0 +1,31 @@
+{
+  "description": "Golden L1000 cross-package sign and estimand parity fixtures (ADR-003 / T665U Section 9)",
+  "fixture_a": {
+    "delta": 2.0,
+    "disease": {"g1": 2.0, "g2": 2.0, "g3": 1.0},
+    "drug": {"g1": -2.0, "g2": -2.0, "g3": -1.0},
+    "expected": {
+      "enter_core_adr003": -3.0,
+      "cgr_enter_sign_collapsed": -1.6666666666666667,
+      "enter_twas_legacy_positive": 0.9
+    }
+  },
+  "fixture_b": {
+    "delta": 2.0,
+    "disease": {
+      "G01": 1.0, "G02": 1.5, "G03": 2.0, "G04": 2.5,
+      "G05": 3.0, "G06": 1.0, "G07": 1.5, "G08": 2.0,
+      "G09": 2.5, "G10": 3.0, "G11": 1.2, "G12": 2.2
+    },
+    "drug": {
+      "G01": -1.0, "G02": -1.5, "G03": -2.0, "G04": -2.5,
+      "G05": -3.0, "G06": -1.0, "G07": -1.5, "G08": -2.0,
+      "G09": -2.5, "G10": -3.0, "G11": -1.2, "G12": -2.2
+    },
+    "expected": {
+      "enter_core_adr003": -2.9949999999999997,
+      "cgr_enter_sign_collapsed": -1.6833333333333333,
+      "enter_twas_legacy_positive": 0.8896039603960396
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "files": {
+    "mpmath_acat.json": {
+      "sha256": "e8cf91c84719edf6c7b718626b9ee52403c540973aba4334d43631d70aadcbde",
+      "generator": "reference_data/generate/gen_mpmath_acat.py",
+      "mpmath_version": "1.3.0"
+    }
+  }
+}

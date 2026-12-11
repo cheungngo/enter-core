@@ -1,0 +1,87 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "enter-core"
+dynamic = ["version"]
+description = "Audited, fail-closed statistical, evidence-type, and governance library shared by cgr_enter and Enter-TWAS."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Ngo Cheung" },
+]
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+governance = ["pyyaml>=6.0", "jsonschema>=4.18"]
+parquet = ["pyarrow>=14.0"]
+spatial = ["shapely>=2.1"]
+all = ["pyyaml>=6.0", "jsonschema>=4.18", "pyarrow>=14.0", "shapely>=2.1"]
+dev = [
+    "pytest>=8.0",
+    "hypothesis>=6.100",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "import-linter>=2.0",
+    "mpmath>=1.3",
+    "sympy>=1.12",
+]
+
+[project.scripts]
+enter = "enter_core.cli.main:main"
+
+[tool.hatch.version]
+path = "src/enter_core/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/enter_core"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+warn_unused_ignores = true
+
+[tool.importlinter]
+root_packages = ["enter_core"]
+
+[[tool.importlinter.contracts]]
+name = "layers"
+type = "layers"
+layers = [
+    "enter_core.cli",
+    "enter_core.governance | enter_core.lint",
+    "enter_core.spatial | enter_core.network | enter_core.cross_ancestry",
+    "enter_core.combine | enter_core.multitest | enter_core.meta | enter_core.coloc | enter_core.ld | enter_core.ranking | enter_core.perturbation | enter_core.methylation | enter_core.ontology",
+    "enter_core.numerics",
+    "enter_core.types | enter_core.claims",
+]
+
+[[tool.importlinter.contracts]]
+name = "experimental is a leaf"
+type = "forbidden"
+source_modules = [
+    "enter_core.combine",
+    "enter_core.multitest",
+    "enter_core.meta",
+    "enter_core.coloc",
+    "enter_core.governance",
+    "enter_core.spatial",
+    "enter_core.network",
+    "enter_core.cross_ancestry",
+]
+forbidden_modules = ["enter_core.experimental"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: calibration and heavy simulation tests",
+]

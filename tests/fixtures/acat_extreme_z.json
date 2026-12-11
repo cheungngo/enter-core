@@ -1,0 +1,6 @@
+{
+  "description": "Golden extreme-Z ACAT log-space fixture (ADR-002)",
+  "z_scores": [50.0, 1.0, 0.5],
+  "expected_finite_logp": true,
+  "expected_logp_upper_bound": -1200.0
+}

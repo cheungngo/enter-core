@@ -1,0 +1,5 @@
+# Claims register, governance, and evidence lattice require two reviewers.
+/src/enter_core/claims/register.yaml @statistics-reviewers @governance-reviewers
+/src/enter_core/governance/          @governance-reviewers @core-maintainers
+/src/enter_core/types/evidence.py    @statistics-reviewers @core-maintainers
+/docs/adr/                           @statistics-reviewers @core-maintainers
