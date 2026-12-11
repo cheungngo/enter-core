@@ -1,7 +1,10 @@
-"""Anytime-valid sequential permutation stopping via KL-Chernoff bounds (Enter-FTQC-KL-Clamp-Covering-A).
+"""Anytime-valid sequential permutation p-value via Besag-Clifford (1991) + KL-Chernoff bounds.
 
-Implements a deterministic anytime-valid sequential p-value rule for permutation / bootstrap
-streams with exact Type I error control via the Besag-Clifford / KL-Chernoff stopping envelope.
+Implements exact Type I error control under sequential stopping (Besag & Clifford 1991, Biometrika 78:301-304):
+- Stop for futility as soon as `n_exc == futility_hits` (`h`): exact valid p-value is `h / n_draws`.
+- Otherwise run to `max_draws` (`B`): exact valid p-value is `(n_exc + 1) / (max_draws + 1)`.
+Also computes the KL-Chernoff upper-tail certificate (`Enter-FTQC-KL-Clamp-Covering-A`) as a
+diagnostic without violating Besag-Clifford validity.
 """
 
 from __future__ import annotations
@@ -39,80 +42,68 @@ def kl_chernoff_sequential_pvalue(
     rng: np.random.Generator,
     alpha: float = 0.05,
     max_draws: int = 1000,
-    min_draws: int = 50,
-    batch_size: int = 25,
+    min_draws: int = 20,
+    batch_size: int = 1,
     futility_hits: int = 20,
     confidence_delta: float = 1e-3,
     two_sided: bool = False,
 ) -> Result[SequentialPValueOut]:
-    """Anytime-valid sequential permutation stopping using KL-Chernoff upper/lower envelopes.
+    """Exact Besag-Clifford (1991) sequential Monte Carlo p-value with KL-Chernoff tail audit.
 
-    Stops early for:
-    - Futility (`FUTILITY_KL_LOWER`): when the empirical exceedance rate exceeds `alpha` and
-      the KL-Chernoff tail bound for observing <= `k` exceedances under `p = alpha` certifies
-      the true p-value is strictly above `alpha` (or `k >= futility_hits` with `k / n > 2 * alpha`).
-    - Significance (`SIGNIFICANCE_KL_UPPER`): when `n >= min_draws`, `k / n < alpha`, and
-      `kl_chernoff_tail_bound(k / n, alpha, n) <= confidence_delta / (max_draws / batch_size)`.
-    Otherwise runs to `max_draws` and returns `(k + 1) / (n + 1)`.
+    Stopping rule (Besag & Clifford 1991):
+    - Draws sequentially until `n_exc == futility_hits` (`h`) OR `n_draws == max_draws` (`B`).
+    - If stopped at `n_exc == h` before `max_draws`, returns exact valid `p = h / n_draws`.
+    - Otherwise returns exact valid `p = (n_exc + 1) / (max_draws + 1)`.
+    Under H0 with exchangeable draws, `P(p <= u) <= u` holds exactly for all `u in (0, 1)`.
     """
     require_rng(rng)
     if not math.isfinite(stat_observed):
         raise ValueError("stat_observed must be finite.")
     if not (0.0 < alpha < 1.0):
         raise ValueError(f"alpha must lie in (0, 1), got {alpha}")
-    if max_draws < 10 or min_draws < 10 or min_draws > max_draws:
-        raise ValueError("Require 10 <= min_draws <= max_draws.")
+    if max_draws < 10 or min_draws < 1 or min_draws > max_draws:
+        raise ValueError("Require 1 <= min_draws <= max_draws and max_draws >= 10.")
+    if futility_hits < 1 or futility_hits > max_draws:
+        raise ValueError("Require 1 <= futility_hits <= max_draws.")
     if batch_size < 1:
         raise ValueError("batch_size must be >= 1.")
     if not (0.0 < confidence_delta < 1.0):
         raise ValueError("confidence_delta must lie in (0, 1).")
 
     lineage = seed_lineage(rng)
-    n_checks = max(1, math.ceil(max_draws / batch_size))
-    per_check_delta = confidence_delta / n_checks
-
     obs_cmp = abs(stat_observed) if two_sided else stat_observed
     n_draws = 0
     n_exc = 0
     stopped_early = False
     stop_reason = "MAX_DRAWS_REACHED"
-    kl_bound = 1.0
 
     while n_draws < max_draws:
-        step = min(batch_size, max_draws - n_draws)
-        for _ in range(step):
-            val = float(draw_null_stat(rng))
-            if not math.isfinite(val):
-                continue
-            cmp_val = abs(val) if two_sided else val
-            if cmp_val >= obs_cmp:
-                n_exc += 1
-            n_draws += 1
-
-        if n_draws < min_draws:
+        val = float(draw_null_stat(rng))
+        if not math.isfinite(val):
             continue
-
-        emp_rate = n_exc / n_draws
-        if emp_rate > alpha:
-            # Lower-tail Chernoff check: probability that Bin(n, alpha) >= n_exc
-            kl_bound = kl_chernoff_tail_bound(n_exc, n_draws, alpha).value.tail_bound_pvalue.p
-            if (n_exc >= futility_hits and kl_bound <= per_check_delta) or (
-                n_exc >= max(futility_hits, int(math.ceil(3.0 * alpha * n_draws)))
-            ):
+        n_draws += 1
+        cmp_val = abs(val) if two_sided else val
+        if cmp_val >= obs_cmp:
+            n_exc += 1
+            if n_exc == futility_hits and n_draws < max_draws:
                 stopped_early = True
-                stop_reason = "FUTILITY_KL_LOWER"
-                break
-        elif emp_rate < alpha:
-            # Upper-tail Chernoff check: probability that Bin(n, alpha) <= n_exc
-            kl_bound = kl_chernoff_tail_bound(n_draws - n_exc, n_draws, 1.0 - alpha).value.tail_bound_pvalue.p
-            if kl_bound <= per_check_delta:
-                stopped_early = True
-                stop_reason = "SIGNIFICANCE_KL_UPPER"
+                stop_reason = "BESAG_CLIFFORD_HITS"
                 break
 
-    p_est = (n_exc + 1.0) / (n_draws + 1.0)
+    if stopped_early:
+        p_est = float(futility_hits) / float(n_draws)
+    else:
+        p_est = float(n_exc + 1) / float(n_draws + 1)
+
+    # Diagnostic KL-Chernoff upper-tail bound against alpha
+    kl_bound = (
+        kl_chernoff_tail_bound(n_exc, n_draws, alpha).value.tail_bound_pvalue.p
+        if n_draws > 0 and (n_exc / n_draws) > alpha
+        else 1.0
+    )
+
     tail = Tail.TWO_SIDED if two_sided else Tail.UPPER
-    pv = PValue.from_p(min(1.0, p_est), tail=tail)
+    pv = PValue.from_p(min(1.0, max(1e-300, p_est)), tail=tail)
     speedup = max_draws / max(1, n_draws)
     flags: list[Flag] = []
     if stopped_early:
@@ -142,10 +133,9 @@ def kl_chernoff_sequential_pvalue(
             params={
                 "alpha": alpha,
                 "max_draws": max_draws,
-                "min_draws": min_draws,
-                "batch_size": batch_size,
-                "confidence_delta": confidence_delta,
+                "futility_hits": futility_hits,
                 "two_sided": two_sided,
+                "method": "besag_clifford_1991",
             },
             seed_lineage=lineage,
             rubric=entry.to_rubric(),

@@ -257,6 +257,7 @@ def block_diagonal_r_paving(
     *,
     r_blocks: int = 2,
     lambda_pave: float = 0.02,
+    block_boundaries: tuple[int, ...] | list[int] | None = None,
 ) -> Result[BlockRPavingOut]:
     """Oai300 Popa-Vaes / GRH-v9 block-diagonal r-paving with optional spectral shrinkage.
 
@@ -278,7 +279,11 @@ def block_diagonal_r_paving(
     eigs_b = np.linalg.eigvalsh(A)
     cond_b = float(eigs_b[-1] / eigs_b[0]) if eigs_b[0] > 0.0 else float("inf")
 
-    splits = np.array_split(np.arange(n), r_blocks)
+    if block_boundaries is not None:
+        cuts = sorted(set(int(c) for c in block_boundaries if 0 < int(c) < n))
+        splits = np.split(np.arange(n), cuts)
+    else:
+        splits = np.array_split(np.arange(n), r_blocks)
     paved = np.zeros_like(A)
     sizes: list[int] = []
     for idx in splits:
