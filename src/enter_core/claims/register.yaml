@@ -1,0 +1,471 @@
+# Single source of truth for all enter_core public claims (ADR-004).
+# Statuses: VALIDATED | ESTABLISHED_METHOD | CONDITIONAL | ALGORITHMIC_GUARD | EXPERIMENTAL | DEFERRED
+
+- id: NUMERICS.HIGHAM_PSD
+  function: enter_core.numerics.psd.nearest_correlation_higham
+  status: VALIDATED
+  scope: "Higham (2002) alternating projections to the nearest unit-diagonal PSD correlation matrix."
+  non_transfer: "PSD projection repairs numerical indefiniteness but does not validate LD panel ancestry match."
+  evidence:
+    reference:
+      - tests/reference/test_reference_suite.py::TestReferenceSuite::test_higham_psd_properties
+  citations: [higham2002]
+  owners: [statistics]
+
+- id: NUMERICS.SPECTRAL_PAVING
+  function: enter_core.numerics.psd.spectral_paving_regularize
+  status: CONDITIONAL
+  scope: "Monotone condition-number reduction under bounded spectral paving (Enter-TWAS thm:paving)."
+  non_transfer: "Paving bounds condition number; it does not eliminate LD misspecification bias."
+  evidence:
+    reference:
+      - tests/unit/test_numerics_combine.py::TestNumerics::test_spectral_paving_monotone
+  citations: [cheung_enter_twas_thm_paving]
+  owners: [statistics]
+
+- id: NUMERICS.SINGULARITY_GUARD
+  function: enter_core.numerics.psd.signed_matrix_singularity_guard
+  status: ALGORITHMIC_GUARD
+  scope: "Signed-matrix singularity and condition-number guard for correlation frames (Oai239)."
+  non_transfer: "Guard detects near-singularity; passing does not certify covariance model accuracy."
+  evidence:
+    reference:
+      - tests/unit/test_numerics_combine.py::TestNumerics::test_singularity_guard
+  citations: [oai239]
+  owners: [statistics]
+
+- id: NUMERICS.KL_CHERNOFF
+  function: enter_core.numerics.logspace.kl_chernoff_tail_bound
+  status: ESTABLISHED_METHOD
+  scope: "Exact binary KL-Chernoff log-tail upper bound without tail-clamping bias (KL-Clamp-A)."
+  non_transfer: "Applies to i.i.d. or adapted martingale-difference Bernoulli indicators only."
+  evidence:
+    reference:
+      - tests/unit/test_numerics_combine.py::TestNumerics::test_kl_chernoff_tail_bound
+  citations: [cheung_kl_clamp_a]
+  owners: [statistics]
+
+- id: COMBINE.ACAT
+  function: enter_core.combine.acat.acat
+  status: VALIDATED
+  scope: "Log-space Cauchy combination; asymptotically valid under arbitrary dependence in the tail (Liu & Xie 2020)."
+  non_transfer: "Combined p-value does not localize the driving component."
+  evidence:
+    reference:
+      - tests/reference/test_reference_suite.py::TestReferenceSuite::test_acat_vs_mpmath_50digits
+    calibration:
+      - tests/property/test_properties.py::TestProperties::test_acat_monotonicity_and_invariance
+  citations: [liuxie2020]
+  owners: [statistics]
+
+- id: COMBINE.SIMES
+  function: enter_core.combine.simes.simes
+  status: ESTABLISHED_METHOD
+  scope: "Log-space Simes global null p-value; valid under independence and PRDS."
+  non_transfer: "Not guaranteed valid under arbitrary negative dependence."
+  evidence:
+    reference:
+      - tests/unit/test_numerics_combine.py::TestCombine::test_simes
+  citations: [simes1986]
+  owners: [statistics]
+
+- id: COMBINE.STOUFFER_CORRELATED
+  function: enter_core.combine.stouffer.correlated_stouffer
+  status: ESTABLISHED_METHOD
+  scope: "Directional correlated Stouffer z-combination given an explicit covariance/correlation matrix."
+  non_transfer: "Requires accurate covariance specification; falls back to non-directional ACAT if variance degenerates."
+  evidence:
+    reference:
+      - tests/unit/test_numerics_combine.py::TestCombine::test_correlated_stouffer
+  citations: [stouffer1949]
+  owners: [statistics]
+
+- id: COMBINE.STOUFFER_WEYL
+  function: enter_core.combine.stouffer.weyl_stouffer_interval
+  status: CONDITIONAL
+  scope: "Sensitivity interval for correlated Stouffer given ||Sigma_hat - Sigma||_op <= b (prop:weyl); unconditional size <= alpha + (1 - q_b)."
+  non_transfer: "Interval coverage is conditional on the operator-norm error bound b holding with probability q_b."
+  evidence:
+    reference:
+      - tests/reference/test_reference_suite.py::TestReferenceSuite::test_weyl_inequality_sympy_and_grid
+  citations: [cheung_enter_bioinfo_m2, cheung_p2_gramrate, oai119a, cheung_grh_v9]
+  owners: [statistics]
+
+- id: MULTITEST.STEPUP
+  function: enter_core.multitest.stepup.adjust_pvalues
+  status: VALIDATED
+  scope: "Log-space BH, BY, Bonferroni, and Holm multiple-testing adjustments."
+  non_transfer: "BH requires independence or PRDS; use BY or Holm under arbitrary dependence."
+  evidence:
+    reference:
+      - tests/reference/test_reference_suite.py::TestReferenceSuite::test_padjust_exact_reference
+  citations: [benjamini1995, benjamini2001, holm1979]
+  owners: [statistics]
+
+- id: MULTITEST.BB2014
+  function: enter_core.multitest.bb2014.bb2014
+  status: ESTABLISHED_METHOD
+  scope: "Benjamini-Bogomolov (2014) two-level selective inference with explicit within- and between-family dependence modes."
+  non_transfer: "Controls average selective FDR across selected families, not family-wise error rate."
+  evidence:
+    reference:
+      - tests/unit/test_multitest_meta_coloc.py::TestMultitest::test_bb2014_modes
+  citations: [benjamini_bogomolov2014, cheung_enter_twas_prop_bb]
+  owners: [statistics]
+
+- id: META.HARMONISE
+  function: enter_core.meta.harmonise.harmonise_alleles
+  status: VALIDATED
+  scope: "Allele-relation classification, strand-flip/swap alignment, EAF-vs-MAF enforcement, and palindrome guard."
+  non_transfer: "Does not resolve palindromic SNPs with MAF near 0.5 or missing true EAF."
+  evidence:
+    reference:
+      - tests/property/test_properties.py::TestProperties::test_harmonise_idempotence_and_involution
+  citations: [cheung_enter_bioinfo_m3]
+  owners: [statistics]
+
+- id: META.POOL
+  function: enter_core.meta.pooling.pool_effects
+  status: VALIDATED
+  scope: "Cone-typed meta-analytic pooling (FE-IVW, RE-PM-HKSJ, RE-REML-HKSJ, GLS) with k-2 prediction interval and Oai140 sample-size floor."
+  non_transfer: "Never pools beta across distinct molecular layers or incompatible biological cones."
+  evidence:
+    reference:
+      - tests/reference/test_reference_suite.py::TestReferenceSuite::test_meta_pooling_analytic_reference
+  citations: [paule1982, knapp2003, cheung_xvi_o1_cone, oai140]
+  owners: [statistics]
+
+- id: META.CASCADE_HOLONOMY
+  function: enter_core.meta.pooling.cascade_holonomy_audit
+  status: ALGORITHMIC_GUARD
+  scope: "Directed regulatory cascade sign-product holonomy curl audit across molecular layers (P2-Holonomy-ST, prop:holonomy)."
+  non_transfer: "Sign-product consistency is a directional audit, not a causal mediation proof."
+  evidence:
+    reference:
+      - tests/unit/test_multitest_meta_coloc.py::TestMeta::test_cascade_holonomy_audit
+  citations: [cheung_p2_holonomy, cheung_enter_twas_prop_holonomy]
+  owners: [statistics]
+
+- id: LD.MEFF
+  function: enter_core.ld.meff.effective_num_tests
+  status: ESTABLISHED_METHOD
+  scope: "Effective number of independent tests via Li-Ji (capped at m), Gao, or Galwey eigenvalue methods."
+  non_transfer: "Spectral M_eff approximates FWER threshold only for locally correlated blocks."
+  evidence:
+    reference:
+      - tests/unit/test_multitest_meta_coloc.py::TestLD::test_meff_methods
+  citations: [liji2005, gao2008, galwey2009]
+  owners: [statistics]
+
+- id: COLOC.GATE
+  function: enter_core.coloc.gate.promote_h1_to_h2
+  status: ALGORITHMIC_GUARD
+  scope: "Fail-closed H0/H1/H2 colocalization promotion gate with HEIDI SNP floor, cohort replication policy, and experimental-input rejection (Oai280/A, Oai282/A)."
+  non_transfer: "Genetic tier H2 never implies clinical efficacy; ClinicalEvidence never modifies GeneticTier."
+  evidence:
+    reference:
+      - tests/structural/test_structural_contracts.py::TestStructuralContracts::test_evidence_non_transfer
+  citations: [oai280a, oai282a]
+  owners: [statistics, governance]
+
+- id: COLOC.POWER
+  function: enter_core.coloc.power.coloc_power
+  status: ESTABLISHED_METHOD
+  scope: "Colocalization power and shared-signal diagnostic (PP.H3 + PP.H4) with explicit priors."
+  non_transfer: "High PP.H3 + PP.H4 indicates locus power, not shared causal variant without high PP.H4."
+  evidence:
+    reference:
+      - tests/unit/test_multitest_meta_coloc.py::TestColoc::test_coloc_power
+  citations: [giambartolomei2014]
+  owners: [statistics]
+
+- id: RANKING.METRICS
+  function: enter_core.ranking.metrics.rank_stability
+  status: ESTABLISHED_METHOD
+  scope: "Kendall tau-b (with tie count), finite-depth and extrapolated RBO, and Jaccard ranking stability."
+  non_transfer: "Rank stability across cutoffs does not establish biological validity."
+  evidence:
+    reference:
+      - tests/unit/test_domain_modules.py::TestRanking::test_ranking_metrics
+  citations: [webber2010, cheung_vpvnp_tally_rg]
+  owners: [statistics]
+
+- id: METHYLATION.MANIFEST
+  function: enter_core.methylation.manifest.check_probe_manifest
+  status: ALGORITHMIC_GUARD
+  scope: "Pinned Illumina 450K/EPICv1/EPICv2 raw and unique-locus manifest verification with schema checks."
+  non_transfer: "Manifest count parity does not verify beta-value normalization quality."
+  evidence:
+    reference:
+      - tests/unit/test_domain_modules.py::TestMethylationOntology::test_probe_manifest
+  citations: [cheung_enter_bioinfo_m6]
+  owners: [governance]
+
+- id: ONTOLOGY.VALIDATE
+  function: enter_core.ontology.validate.check_cone_compatibility
+  status: ALGORITHMIC_GUARD
+  scope: "SHA-256 pinned UBERON/CL/HsapDv ontology validation and explicit cone-compatibility table."
+  non_transfer: "Ontology compatibility permits pooling evaluation; it does not establish effect homogeneity."
+  evidence:
+    reference:
+      - tests/unit/test_domain_modules.py::TestMethylationOntology::test_ontology_validation
+  citations: [cheung_xvi_o1_cone]
+  owners: [governance]
+
+- id: PERTURBATION.L1000
+  function: enter_core.perturbation.l1000.score_l1000_reversal
+  status: ESTABLISHED_METHOD
+  scope: "Huber L1000 connectivity reversal (negative = reversal, delta = 2.0) with compound primary null and VIF gene-sampling null."
+  non_transfer: "Transcriptomic reversal in cell lines does not establish in vivo clinical efficacy."
+  evidence:
+    reference:
+      - tests/unit/test_domain_modules.py::TestL1000::test_l1000_convention_and_nulls
+  citations: [subramanian2017, wu_smyth2012]
+  owners: [statistics]
+
+- id: SPATIAL.VORONOI
+  function: enter_core.spatial.voronoi.clipped_voronoi_weights
+  status: ESTABLISHED_METHOD
+  scope: "Ordered per-section clipped Voronoi spatial weights with percolation (Oai224), simplex isotropy (Oai101), and area regularity (Oai091)."
+  non_transfer: "Area weighting changes the population estimand from per-spot to per-area."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestSpatial::test_voronoi_ordered_per_section
+  citations: [cheung_enter_voronoi_cone, oai091, oai101, oai224]
+  owners: [statistics]
+
+- id: SPATIAL.HUBER_IRLS
+  function: enter_core.spatial.robust.huber_irls
+  status: ESTABLISHED_METHOD
+  scope: "Weighted Huber M-estimation via IRLS with weighted MAD or Huber Proposal 2 scale."
+  non_transfer: "Robustness to y-outliers does not protect against high-leverage x-outliers."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestSpatial::test_huber_irls_and_cr2
+  citations: [huber1981]
+  owners: [statistics]
+
+- id: SPATIAL.CLUSTER_CR2
+  function: enter_core.spatial.cluster_se.cr2_cluster_se
+  status: VALIDATED
+  scope: "CR2 bias-reduced linearization cluster SEs with Bell-McCaffrey/Satterthwaite df and donor-level default clustering."
+  non_transfer: "Satterthwaite approximation degrades when min eig(I - H_gg) < 0.1 (flagged CR2_ILL_CONDITIONED)."
+  evidence:
+    reference:
+      - tests/reference/test_reference_suite.py::TestReferenceSuite::test_cr2_satterthwaite_balanced_exact
+  citations: [pustejovsky_tipton2018]
+  owners: [statistics]
+
+- id: SPATIAL.WILD_BOOT
+  function: enter_core.spatial.wild_boot.wild_cluster_bootstrap
+  status: ESTABLISHED_METHOD
+  scope: "Wild cluster restricted (WCR) bootstrap-t with Rademacher or Webb (G < 12) weights."
+  non_transfer: "Discrete weight space limits p-value resolution when cluster count G is very small."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestSpatial::test_wild_bootstrap
+  citations: [cameron2008, webb2023]
+  owners: [statistics]
+
+- id: SPATIAL.MORAN
+  function: enter_core.spatial.moran.morans_i_per_section
+  status: ESTABLISHED_METHOD
+  scope: "Per-section Moran's I spatial autocorrelation with residual-aware parametric bootstrap."
+  non_transfer: "Detects spatial clustering of residuals; does not identify the omitted spatial confounder."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestSpatial::test_morans_i
+  citations: [moran1950]
+  owners: [statistics]
+
+- id: NETWORK.REWIRING
+  function: enter_core.network.rewiring.besag_clifford_rewiring_null
+  status: ESTABLISHED_METHOD
+  scope: "Besag-Clifford parallel MCMC degree-preserving network rewiring null with sorted edge order, acceptance rate, and ESS."
+  non_transfer: "Exact uniformity holds asymptotically as mixing steps k grow; verify ESS."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestNetwork::test_besag_clifford_rewiring
+  citations: [besag_clifford1989, oai219]
+  owners: [statistics]
+
+- id: CROSS_ANCESTRY.JACCARD
+  function: enter_core.cross_ancestry.jaccard_nulls.cross_ancestry_jaccard_nulls
+  status: ESTABLISHED_METHOD
+  scope: "Calibrated shared-prior cross-ancestry Jaccard null with block-diagonal LD and Oai122 deletion-trace check."
+  non_transfer: "Null calibration depends on LD panel accuracy and sample-size specification."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestCrossAncestry::test_jaccard_nulls
+  citations: [cheung_vpvnp_hostcoup, oai122]
+  owners: [statistics]
+
+- id: CROSS_ANCESTRY.RANK1
+  function: enter_core.cross_ancestry.rank1.rank1_lrt
+  status: ESTABLISHED_METHOD
+  scope: "Weighted rank-1 ALS factorization and parametric-bootstrap LRT (P2-Segre-NEC-A)."
+  non_transfer: "Non-rejection of rank-1 does not prove identical causal architectures under low power."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestCrossAncestry::test_rank1_lrt
+  citations: [cheung_p2_segre_nec]
+  owners: [statistics]
+
+- id: CROSS_ANCESTRY.RG
+  function: enter_core.cross_ancestry.rg.deattenuated_rg
+  status: ESTABLISHED_METHOD
+  scope: "Deattenuated cross-ancestry genetic correlation with block-jackknife confidence interval."
+  non_transfer: "Deattenuation requires unbiased measurement-error variance estimates."
+  evidence:
+    reference:
+      - tests/unit/test_spatial_network_ancestry.py::TestCrossAncestry::test_deattenuated_rg
+  citations: [brown2016]
+  owners: [statistics]
+
+- id: EXPERIMENTAL.TAP_JAMMING
+  function: enter_core.experimental.diagnostics.glassy_ld_jamming_diagnostic
+  status: EXPERIMENTAL
+  scope: "Descriptive TAP/SK spin-glass LD jamming and free-energy pressure summary (prop:tap, Oai222, Oai227/A, Oai234); must not gate any decision."
+  non_transfer: "Experimental physics analogy; strictly quarantined from evidentiary gates."
+  evidence: {}
+  citations: [cheung_enter_twas_prop_tap, oai222, oai227a, oai234]
+  owners: [statistics]
+
+- id: EXPERIMENTAL.HOLEVO_CAPACITY
+  function: enter_core.experimental.diagnostics.holevo_coloc_capacity_diagnostic
+  status: EXPERIMENTAL
+  scope: "Descriptive one-use Holevo information capacity diagnostic (Oai276/A); must not gate any decision."
+  non_transfer: "Experimental information-theoretic summary; strictly quarantined from evidentiary gates."
+  evidence: {}
+  citations: [oai276a]
+  owners: [statistics]
+
+- id: EXPERIMENTAL.CAT0_CURVATURE
+  function: enter_core.experimental.diagnostics.cat0_excess_contraction
+  status: EXPERIMENTAL
+  scope: "Descriptive CAT(0) orthant-cone excess contraction diagnostic (thm:cat0-cn); must not gate any decision."
+  non_transfer: "Experimental geometric summary; strictly quarantined from evidentiary gates."
+  evidence: {}
+  citations: [cheung_enter_twas_thm_cat0]
+  owners: [statistics]
+
+- id: NUMERICS.KL_SEQUENTIAL
+  function: enter_core.numerics.sequential.kl_chernoff_sequential_pvalue
+  status: VALIDATED
+  scope: "Anytime-valid sequential permutation stopping via KL-Chernoff bounds (Enter-FTQC-KL-Clamp-Covering-A)."
+  non_transfer: "Early stopping certifies against the chosen alpha only; does not refine extreme tail precision beyond n_draws."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_kl_chernoff_sequential_stopping
+  citations: [cheung_ftqc_kl_clamp]
+  owners: [numerics]
+
+- id: NUMERICS.BLOCK_R_PAVING
+  function: enter_core.numerics.psd.block_diagonal_r_paving
+  status: ALGORITHMIC_GUARD
+  scope: "Block-diagonal r-paving with within-block shrinkage and off-block Frobenius norm audit (Oai300, GRH-v9)."
+  non_transfer: "Zeroing cross-block entries assumes cross-block correlations are nuisance; audit off_block_frobenius_norm."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_block_r_paving
+  citations: [oai300, cheung_grh_v9]
+  owners: [numerics]
+
+- id: COMBINE.FINITE_SAMPLE_OP_BOUND
+  function: enter_core.combine.stouffer.finite_sample_op_bound
+  status: ESTABLISHED_METHOD
+  scope: "Finite-sample matrix-concentration operator-norm bound for empirical correlation matrices (Oai069, Oai211, Oai265)."
+  non_transfer: "Sub-Gaussian constant c=1 is a baseline scaling; heavy-tailed Z-scores require larger c or block bootstrap."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_finite_sample_op_bound
+  citations: [oai069, oai211, oai265]
+  owners: [statistics]
+
+- id: COMBINE.GENESET_GLS
+  function: enter_core.combine.genesets.gls_competitive_z
+  status: ESTABLISHED_METHOD
+  scope: "MAGMA-style probit competitive GLS gene-set enrichment accounting for gene-gene LD correlation."
+  non_transfer: "Competitive enrichment tests relative elevation inside the gene set, not causal pathway sufficiency."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_geneset_gls
+  citations: [deleeuw2015_magma]
+  owners: [statistics]
+
+- id: LD.CHEBYSHEV_SCREEN
+  function: enter_core.ld.chebyshev.chebyshev_spectral_screen
+  status: ALGORITHMIC_GUARD
+  scope: "Lanczos-free Chebyshev polynomial spectral passband screen for LD matrices (P1-Cheb-A, VPVNP-Tower-Cut-A)."
+  non_transfer: "Randomized Rademacher probing detects gross passband violations; exact minimum eigenvalue requires eigh."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_chebyshev_spectral_screen
+  citations: [cheung_p1_cheb_a, cheung_vpvnp_tower_cut]
+  owners: [numerics]
+
+- id: META.WPM_AUDIT
+  function: enter_core.meta.wpm.wpm_locus_sensitivity_audit
+  status: VALIDATED
+  scope: "Within-locus Weighted Power Mean (M_p) sensitivity audit verifying Jensen monotonicity across p-grid."
+  non_transfer: "Sensitivity audit across power means does not choose a biological aggregation model."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_wpm_audit
+  citations: [cheung_cgr_enter_v4]
+  owners: [statistics]
+
+- id: META.RELATIVE_CANCEL
+  function: enter_core.meta.cascade.relative_sign_cancellation_audit
+  status: ALGORITHMIC_GUARD
+  scope: "Relative sign-cancellation ratio audit across multi-stage or multi-cell-type effects (P2-Rel-Cancel-ST, P2-Intertwiner-A)."
+  non_transfer: "Cancellation detection flags destructive interference in bulk summaries; it does not resolve cell-type causality."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_relative_sign_cancellation
+  citations: [cheung_p2_rel_cancel_st, cheung_p2_intertwiner_a]
+  owners: [statistics]
+
+- id: META.MOMENT_QUOTIENT
+  function: enter_core.meta.heterogeneity.moment_quotient_outlier_screen
+  status: ALGORITHMIC_GUARD
+  scope: "Fourth-to-second standardized residual moment quotient outlier screen (X-Source-Selector-B, X-Moment-Quotient-GS-A)."
+  non_transfer: "Outlier flags diagnose heterogeneity and leverage; never silently drop cohorts without pre-registered sensitivity."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_moment_quotient_screen
+  citations: [cheung_x_source_selector_b, cheung_x_moment_quotient_gs_a]
+  owners: [statistics]
+
+- id: COLOC.SEESAW_POWER
+  function: enter_core.coloc.power.seesaw_coloc_power_budget
+  status: ESTABLISHED_METHOD
+  scope: "Seesaw colocalization power budget balancing GWAS vs. eQTL non-centrality parameters (P12-Seesaw-ST)."
+  non_transfer: "Adequate NCP seesaw power is necessary for colocalization sensitivity; it never upgrades GeneticTier."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_seesaw_coloc_power
+  citations: [cheung_p12_seesaw_st]
+  owners: [statistics]
+
+- id: RANKING.CUTOFF_CERT
+  function: enter_core.ranking.cutoff_cert.cutoff_stability_certificate
+  status: VALIDATED
+  scope: "Exact top-k ranking stability certificate under bounded L-infinity score perturbation (X-Cutoff-B, X-Spec-A/ST)."
+  non_transfer: "Certifies top-k set invariance only within the stated perturbation_radius."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_cutoff_stability_certificate
+  citations: [cheung_x_cutoff_b, cheung_x_spec_a]
+  owners: [statistics]
+
+- id: GOVERNANCE.COLAB_COMPAT
+  function: enter_core.governance.colab_compat.run_config_audit
+  status: VALIDATED
+  scope: "Fail-closed Colab/Drive YAML/JSON cache configuration and ledger verification wrapper."
+  non_transfer: "Verifies local cache integrity against pinned lockfile digests; does not validate scientific content."
+  evidence:
+    reference:
+      - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_colab_compat_audit
+  citations: [cheung_cgr_enter_v4]
+  owners: [governance]

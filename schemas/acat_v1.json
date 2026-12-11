@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enter.grok.me/schemas/enter_core/acat@1.json",
+  "title": "enter_core ACAT Result v1",
+  "allOf": [{"$ref": "result_envelope_v1.json"}],
+  "properties": {
+    "schema": {"const": "enter_core/acat@1"},
+    "value": {
+      "type": "object",
+      "required": ["pvalue", "n_inputs", "n_capped_high"],
+      "properties": {
+        "pvalue": {
+          "type": "object",
+          "required": ["logp", "log10p", "tail"],
+          "properties": {
+            "logp": {"type": "number", "maximum": 0},
+            "log10p": {"type": "number", "maximum": 0},
+            "tail": {"type": "string"}
+          }
+        },
+        "t_stat_log": {"type": ["number", "null"]},
+        "t_stat": {"type": ["number", "null"]},
+        "n_inputs": {"type": "integer", "minimum": 1},
+        "n_capped_high": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

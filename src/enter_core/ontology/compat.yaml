@@ -1,0 +1,15 @@
+# Versioned biological cone compatibility table (ADR-012; XVI-01-CONE-A)
+version: "1.0"
+relations:
+  - child: "UBERON:0001870"
+    parent: "UBERON:0000956"
+    relation: "is_a"
+    compatible: true
+  - child: "CL:0000127"
+    parent: "UBERON:0000956"
+    relation: "part_of"
+    compatible: true
+  - child: "CL:0000127"
+    parent: "UBERON:0001870"
+    relation: "part_of"
+    compatible: true

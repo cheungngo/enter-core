@@ -1,0 +1,41 @@
+format-version: 1.4
+data-version: enter-core-pins/2025-05-15
+remark: Pinned UBERON, CL, and HsapDv subset for enter_core CI verification (ADR-012)
+
+[Term]
+id: UBERON:0000956
+name: cerebral cortex
+
+[Term]
+id: UBERON:0001870
+name: frontal cortex
+is_a: UBERON:0000956 ! cerebral cortex
+
+[Term]
+id: UBERON:0002616
+name: regional part of brain
+
+[Term]
+id: CL:0000127
+name: astrocyte
+relationship: part_of UBERON:0000956 ! cerebral cortex
+
+[Term]
+id: UBERON:0000178
+name: blood
+
+[Term]
+id: UBERON:0001637
+name: artery
+
+[Term]
+id: HsapDv:0000037
+name: fetal stage
+
+[Term]
+id: HsapDv:0000087
+name: adult stage
+
+[Term]
+id: HsapDv:0000093
+name: aged stage

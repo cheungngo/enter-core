@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enter.grok.me/schemas/enter_core/governance_ledger@1.json",
+  "title": "enter_core Governance Ledger v1",
+  "type": "object",
+  "required": ["schema", "study_id", "enter_core_version", "config_sha256", "strict", "entries", "deviations"],
+  "properties": {
+    "schema": {"const": "enter_core/governance_ledger@1"},
+    "study_id": {"type": "string"},
+    "enter_core_version": {"type": "string"},
+    "git_commit": {"type": ["string", "null"]},
+    "config_sha256": {"type": "string"},
+    "strict": {"type": "boolean"},
+    "total_bit_gap": {"type": "number", "minimum": 0},
+    "entries": {"type": "object"},
+    "deviations": {"type": "array"}
+  }
+}
