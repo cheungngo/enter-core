@@ -323,6 +323,7 @@ def finite_sample_op_bound(
     delta: float = 0.05,
     subgaussian_c: float = 1.0,
     effective_rank: float | None = None,
+    op_norm_sigma: float = 1.0,
 ) -> Result[FiniteSampleOpBoundOut]:
     """Oai069/211/265 finite-sample matrix-concentration operator-norm bound for ||Sigma_hat - Sigma||_op.
 
@@ -340,7 +341,9 @@ def finite_sample_op_bound(
         raise ValueError("effective_rank must lie in (0, dim_p].")
 
     u = (r_eff + math.log(2.0 / delta)) / float(n_samples)
-    bound = float(subgaussian_c * (math.sqrt(u) + u))
+    if op_norm_sigma <= 0.0 or not math.isfinite(op_norm_sigma):
+        raise ValueError('op_norm_sigma must be finite and > 0.')
+    bound = float(op_norm_sigma * subgaussian_c * (math.sqrt(u) + u))
     flags: list[Flag] = []
     if bound >= 1.0:
         flags.append(Flag(FlagCode.HELLINGER_INSTABILITY, {"op_bound": bound, "dim_p": dim_p, "n_samples": n_samples}))

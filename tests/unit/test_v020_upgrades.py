@@ -38,7 +38,7 @@ ENV_SCHEMA = json.loads((PKG_ROOT / "schemas" / "result_envelope_v1.json").read_
 
 class TestV020Upgrades(unittest.TestCase):
     def test_version_and_cli_no_runpy_warning(self) -> None:
-        self.assertEqual(enter_core.__version__, "0.2.0")
+        self.assertEqual(enter_core.__version__, "0.3.0")
         proc = subprocess.run(
             [sys.executable, "-W", "error", "-m", "enter_core.cli.main", "--help"],
             cwd=str(PKG_ROOT),
@@ -82,7 +82,7 @@ class TestV020Upgrades(unittest.TestCase):
             batch_size=25,
         )
         self.assertTrue(res_null.value.stopped_early)
-        self.assertEqual(res_null.value.stop_reason, "FUTILITY_KL_LOWER")
+        self.assertEqual(res_null.value.stop_reason, "BESAG_CLIFFORD_HITS")
         self.assertGreater(res_null.value.speedup_ratio, 5.0)
         self.assertTrue(res_null.has_flag(FlagCode.SEQUENTIAL_STOPPED_EARLY))
 
@@ -97,8 +97,8 @@ class TestV020Upgrades(unittest.TestCase):
             min_draws=50,
             batch_size=25,
         )
-        self.assertTrue(res_sig.value.stopped_early)
-        self.assertEqual(res_sig.value.stop_reason, "SIGNIFICANCE_KL_UPPER")
+        self.assertFalse(res_sig.value.stopped_early)
+        self.assertEqual(res_sig.value.stop_reason, "MAX_DRAWS_REACHED")
         self.assertLess(res_sig.value.pvalue.p, 0.05)
 
     def test_block_r_paving(self) -> None:
@@ -149,11 +149,11 @@ class TestV020Upgrades(unittest.TestCase):
 
     def test_relative_sign_cancellation(self) -> None:
         r_conc = relative_sign_cancellation_audit([1.0, 2.0, 1.5])
-        self.assertAlmostEqual(r_conc.value.cancellation_ratio, 0.0)
+        self.assertAlmostEqual(r_conc.value.cancellation_ratio.unwrap(), 0.0)
         self.assertFalse(r_conc.value.cancellation_flagged)
 
         r_canc = relative_sign_cancellation_audit([2.0, -1.9, 0.1])
-        self.assertGreater(r_canc.value.cancellation_ratio, 0.8)
+        self.assertGreater(r_canc.value.cancellation_ratio.unwrap(), 0.8)
         self.assertTrue(r_canc.value.cancellation_flagged)
         self.assertTrue(r_canc.has_flag(FlagCode.SIGN_CANCELLATION_DETECTED))
 

@@ -4,7 +4,7 @@ Experimental diagnostics live strictly under `enter_core.experimental` and are
 never re-exported here (ADR-005).
 """
 
-from enter_core._version import __version__
+from enter_core._version import __distribution__, __maintainer__, __version__
 from enter_core.claims import REGISTRY, ClaimStatus, claim, generate_claims_table
 from enter_core.coloc import (
     AssociationOut,
@@ -123,6 +123,8 @@ __all__ = [
     "Tail",
     "TypedEffect",
     "WithinDependence",
+    "__distribution__",
+    "__maintainer__",
     "__version__",
     "acat",
     "adjust_pvalues",

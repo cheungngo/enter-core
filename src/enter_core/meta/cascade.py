@@ -8,6 +8,7 @@ from typing import Sequence
 import numpy as np
 
 from enter_core.claims.decorators import claim
+from enter_core.types.lifted import Lifted, MissingReason
 from enter_core.types.result import Flag, FlagCode, Provenance, Result
 
 
@@ -15,7 +16,7 @@ from enter_core.types.result import Flag, FlagCode, Provenance, Result
 class RelativeCancelOut:
     net_sum: float
     l1_sum: float
-    cancellation_ratio: float
+    cancellation_ratio: Lifted[float]
     n_positive: int
     n_negative: int
     cancellation_flagged: bool
@@ -46,18 +47,20 @@ def relative_sign_cancellation_audit(
 
     net_sum = float(np.sum(w * e))
     l1_sum = float(np.sum(w * np.abs(e)))
-    ratio = 0.0 if l1_sum == 0.0 else float(1.0 - abs(net_sum) / l1_sum)
-    ratio = max(0.0, min(1.0, ratio))
+    if l1_sum == 0.0:
+        ratio_lv: Lifted[float] = Lifted.missing(MissingReason.DIVISION_BY_ZERO)
+    else:
+        ratio_lv = Lifted.of(max(0.0, min(1.0, float(1.0 - abs(net_sum) / l1_sum))))
     n_pos = int(np.sum(e > 0.0))
     n_neg = int(np.sum(e < 0.0))
-    flagged = (ratio >= cancellation_threshold) and (n_pos > 0) and (n_neg > 0)
+    flagged = (not ratio_lv.is_missing) and (ratio_lv.unwrap() >= cancellation_threshold) and (n_pos > 0) and (n_neg > 0)
 
     flags: list[Flag] = []
     if flagged:
         flags.append(
             Flag(
                 FlagCode.SIGN_CANCELLATION_DETECTED,
-                {"cancellation_ratio": ratio, "n_positive": n_pos, "n_negative": n_neg},
+                {"cancellation_ratio": (None if ratio_lv.is_missing else ratio_lv.unwrap()), "n_positive": n_pos, "n_negative": n_neg},
             )
         )
 
@@ -66,7 +69,7 @@ def relative_sign_cancellation_audit(
         value=RelativeCancelOut(
             net_sum=net_sum,
             l1_sum=l1_sum,
-            cancellation_ratio=ratio,
+            cancellation_ratio=ratio_lv,
             n_positive=n_pos,
             n_negative=n_neg,
             cancellation_flagged=flagged,

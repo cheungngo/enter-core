@@ -10,6 +10,7 @@ from scipy.optimize import minimize_scalar
 from scipy.stats import chi2, t as student_t
 
 from enter_core.claims.decorators import claim
+from enter_core.types.lifted import Lifted, MissingReason
 from enter_core.types.result import Flag, FlagCode, Provenance, Result
 
 
@@ -121,7 +122,7 @@ def prediction_interval(
 
 @dataclass(frozen=True, slots=True)
 class MomentQuotientOut:
-    kurtosis_quotient: float
+    kurtosis_quotient: Lifted[float]
     normal_baseline: float
     outlier_indices: tuple[int, ...]
     max_abs_std_resid: float
@@ -154,24 +155,24 @@ def moment_quotient_outlier_screen(
     std_r = (b - mu) / np.sqrt(v)
     m2 = float(np.mean(std_r ** 2))
     m4 = float(np.mean(std_r ** 4))
-    q42 = (m4 / (m2 * m2)) if m2 > 1e-18 else 0.0
+    q42_lv = Lifted.of(m4 / (m2 * m2)) if m2 > 1e-18 else Lifted.missing(MissingReason.NON_FINITE)
     max_r = float(np.max(np.abs(std_r)))
     outliers = tuple(int(i) for i in range(b.size) if abs(float(std_r[i])) >= resid_z_threshold)
-    flagged = (q42 > quotient_threshold) or (len(outliers) > 0)
+    flagged = ((not q42_lv.is_missing) and (q42_lv.unwrap() > quotient_threshold)) or (len(outliers) > 0)
 
     flags: list[Flag] = []
     if flagged:
         flags.append(
             Flag(
                 FlagCode.MOMENT_QUOTIENT_OUTLIER,
-                {"kurtosis_quotient": q42, "outlier_indices": list(outliers), "max_abs_std_resid": max_r},
+                {"kurtosis_quotient": (None if q42_lv.is_missing else q42_lv.unwrap()), "outlier_indices": list(outliers), "max_abs_std_resid": max_r},
             )
         )
 
     entry = moment_quotient_outlier_screen.__enter_claim__  # type: ignore[attr-defined]
     return Result(
         value=MomentQuotientOut(
-            kurtosis_quotient=q42,
+            kurtosis_quotient=q42_lv,
             normal_baseline=3.0,
             outlier_indices=outliers,
             max_abs_std_resid=max_r,

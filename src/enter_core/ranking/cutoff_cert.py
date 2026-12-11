@@ -21,6 +21,7 @@ class CutoffCertOut:
     perturbation_radius: float
     certified_stable: bool
     safety_margin: float
+    has_tie_at_boundary: bool = False
 
 
 @claim("RANKING.CUTOFF_CERT")
@@ -48,8 +49,9 @@ def cutoff_stability_certificate(
     s_k = float(ordered[top_k - 1])
     s_k1 = float(ordered[top_k])
     gap = abs(s_k - s_k1)
+    has_tie = gap <= 1e-15
     margin = gap - 2.0 * perturbation_radius
-    stable = margin > 0.0
+    stable = (not has_tie) and (margin > 0.0)
 
     flags: list[Flag] = []
     if not stable:
@@ -76,6 +78,7 @@ def cutoff_stability_certificate(
             perturbation_radius=perturbation_radius,
             certified_stable=stable,
             safety_margin=margin,
+            has_tie_at_boundary=has_tie,
         ),
         flags=tuple(flags),
         provenance=Provenance(

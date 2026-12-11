@@ -7,7 +7,8 @@ name = "enter-core"
 dynamic = ["version"]
 description = "Audited, fail-closed statistical, evidence-type, and governance library shared by cgr_enter and Enter-TWAS."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
     { name = "Ngo Cheung" },

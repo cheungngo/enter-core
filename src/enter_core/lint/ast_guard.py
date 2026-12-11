@@ -48,7 +48,7 @@ def _is_zero_literal(node: ast.AST) -> bool:
 def _has_allow_comment_span(lines: list[str], node: ast.AST) -> bool:
     start = getattr(node, "lineno", 1)
     end = getattr(node, "end_lineno", start) or start
-    for ln in range(max(1, start), min(len(lines), end) + 1):
+    for ln in range(max(1, start - 1), min(len(lines), end) + 1):
         if "enter-lint-allow" in lines[ln - 1]:
             return True
     return False
@@ -77,7 +77,7 @@ def _rule_silent_zero_imputation(
                     path=path,
                     cell_index=cell_index,
                     lineno=getattr(node, "lineno", 1),
-                    col=getattr(node, "col_offset", 0),
+                    col=int(node.col_offset) if hasattr(node, "col_offset") else 0,
                     rule_id=rule_id,
                     message=msg,
                 )
@@ -99,8 +99,21 @@ def _rule_silent_zero_imputation(
                     add(node, "NP_WHERE_ISNAN_ZERO", "Forbidden `np.where(isnan(...), ..., 0)` zero-imputation.")
             elif attr in ("nansum", "nanmean"):
                 add(node, "NP_NAN_AGGREGATION", f"Unannotated `np.{attr}` hides missingness; add allow-comment or use lifted_mean.")
+            elif attr == "where" and len(node.args) == 2 and _is_zero_literal(node.args[1]):
+                add(node, "PANDAS_WHERE_ZERO", "Forbidden 2-arg `.where(cond, 0)` silent zero-imputation.")
+            elif attr == "mask" and len(node.args) >= 2 and _is_zero_literal(node.args[1]):
+                add(node, "PANDAS_MASK_ZERO", "Forbidden `.mask(cond, 0)` silent zero-imputation.")
+            elif attr == "filled" and ((len(node.args) >= 1 and _is_zero_literal(node.args[0])) or (len(node.args) >= 2 and _is_zero_literal(node.args[1]))):
+                add(node, "MA_FILLED_ZERO", "Forbidden `ma.filled(..., 0)` silent zero-imputation.")
             elif attr == "nan_to_num":
                 add(node, "NAN_TO_NUM", "Forbidden `nan_to_num` silent coercion.")
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id == "getattr" and len(node.args) >= 3 and _is_zero_literal(node.args[2]):
+                add(node, "GETATTR_ZERO", "Forbidden `getattr(obj, attr, 0)` silent zero fallback.")
+            elif node.func.id in ("max", "min") and any(kw.arg == "default" and _is_zero_literal(kw.value) for kw in node.keywords):
+                add(node, "EXTREMUM_DEFAULT_ZERO", f"Forbidden `{node.func.id}(..., default=0)` silent zero fallback.")
+            elif node.func.id == "defaultdict" and node.args and isinstance(node.args[0], ast.Name) and node.args[0].id in ("int", "float"):
+                add(node, "DEFAULTDICT_ZERO", f"Forbidden `defaultdict({node.args[0].id})` silent zero-imputation.")
 
         # 2. Bare nan_to_num import or call
         if isinstance(node, ast.ImportFrom):
@@ -213,3 +226,34 @@ def lint_path(
         violations.extend(lint_python_source(src, path=str(p), cell_index=None, plugins=plugins))
     violations.sort(key=lambda v: v.sort_key())
     return violations
+
+
+def format_sarif(violations: Sequence[ASTViolation], *, tool_version: str = "0.3.0") -> dict[str, object]:
+    """Format ASTViolation list as SARIF 2.1.0 for GitHub Code Scanning."""
+    results = []
+    for v in violations:
+        results.append(
+            {
+                "ruleId": v.rule_id,
+                "level": "error",
+                "message": {"text": v.message},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": v.path},
+                            "region": {"startLine": v.lineno, "startColumn": v.col + 1},
+                        }
+                    }
+                ],
+            }
+        )
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "enter-lint", "version": tool_version}},
+                "results": results,
+            }
+        ],
+    }
