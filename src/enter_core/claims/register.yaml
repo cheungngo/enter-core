@@ -469,3 +469,134 @@
       - tests/unit/test_v020_upgrades.py::TestV020Upgrades::test_colab_compat_audit
   citations: [cheung_cgr_enter_v4]
   owners: [governance]
+- id: COLOC.HYPRCOLOC
+  function: enter_core.coloc.hyprcoloc.compute_hyprcoloc
+  status: ESTABLISHED_METHOD
+  scope: "Multi-trait Bayesian single-causal-variant colocalization (HyPrColoc) promoted from Study 086SvBp2/086SvCp2."
+  non_transfer: "High PP_coloc supports shared genetic signal across traits/cell-types; never implies clinical efficacy (BAR_INCREMENT=0)."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_hyprcoloc_shared_vs_null
+  citations: [foley_2021_hyprcoloc]
+  owners: [statistics]
+
+- id: PERTURB.DUAL_BACKFIRE
+  function: enter_core.perturbation.dual_backfire.score_dual_backfire_reversal
+  status: VALIDATED
+  scope: "Dual-backfire guarded perturbation reversal screen (efficacy + inflammatory & LTP guards + sign-flip perm_p) promoted from Study 086SvCp2 v5.0."
+  non_transfer: "In-vitro L1000 reversal scores are hypothesis-generating and never constitute H3 clinical efficacy."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_dual_backfire_and_gated_pareto
+  citations: [cheung_cgr_v2]
+  owners: [pharmacology]
+
+- id: PERTURB.EFFICACY_PARETO
+  function: enter_core.perturbation.dual_backfire.efficacy_gated_pareto_frontier
+  status: ALGORITHMIC_GUARD
+  scope: "Strict efficacy-gated Pareto optimality requiring efficacy > 0, net_score > 0, and no backfire flag."
+  non_transfer: "Pareto optimality is relative to the evaluated candidate set and does not validate unmeasured safety endpoints."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_dual_backfire_and_gated_pareto
+  citations: [cheung_cgr_v2]
+  owners: [pharmacology]
+
+- id: LD.PLINK_ALIGNED
+  function: enter_core.ld.plink.read_plink_ld_matrix
+  status: VALIDATED
+  scope: "Pure-numpy PLINK 1.9 .bed/.bim/.fam allele-aligned signed LD matrix reader promoted from Study 086SvCp2 v5.0."
+  non_transfer: "LD alignment reflects the reference ancestry panel only and does not correct GWAS sample-size misspecification."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_plink_allele_aligned_ld
+  citations: [chang_2015_plink]
+  owners: [genetics]
+
+- id: LD.KRIGING_COUPLED
+  function: enter_core.ld.plink.kriging_ld_eps_op_coupled
+  status: ALGORITHMIC_GUARD
+  scope: "Local LD-coupled vs. global Kriging LD mismatch audit (max_{j!=i} |R_ij| >= r_thr) promoted from Study 086SvE v4.0."
+  non_transfer: "Low coupled eps_op rules out severe local LD sign mismatch; it does not certify causal variant identity."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_kriging_coupled_and_afr_decoupling
+  citations: [zou_2022_susie_rss]
+  owners: [genetics]
+
+- id: LD.AFR_DECOUPLING
+  function: enter_core.ld.plink.afr_ld_decoupling_index
+  status: VALIDATED
+  scope: "Cross-ancestry EUR->AFR LD collapse index (1 - r2_AFR / r2_EUR) promoted from Study 086SvCp2 v5.0."
+  non_transfer: "High AFR decoupling indicates fine-mapping resolution potential, not causal proof."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_kriging_coupled_and_afr_decoupling
+  citations: [cheung_086s]
+  owners: [genetics]
+
+- id: META.RESIDUALIZE_SIGNATURE
+  function: enter_core.meta.residualize.residualize_confounder_signature
+  status: VALIDATED
+  scope: "OLS confounder-signature residualization (e.g. chronic antipsychotic DE) with bootstrap 95% CIs promoted from Study 086SvCp2 v5.0."
+  non_transfer: "Linear residualization adjusts for linear confounder covariance only; residual confounding may remain."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_residualize_logo_steiger
+  citations: [cheung_086s]
+  owners: [statistics]
+
+- id: META.LOGO_JACKKNIFE
+  function: enter_core.meta.residualize.leave_one_gene_out_jackknife
+  status: ALGORITHMIC_GUARD
+  scope: "Leave-One-Gene-Out (LOGO) jackknife polygenicity audit promoted from Study 086SvE v4.0 and 086SvCp2 v5.0."
+  non_transfer: "Passing LOGO confirms resistance to single-gene leverage; it does not rule out multi-gene LD block confounding."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_residualize_logo_steiger
+  citations: [cheung_086s]
+  owners: [statistics]
+
+- id: META.STEIGER_DEPENDENT_R
+  function: enter_core.meta.residualize.steiger_dependent_r_test
+  status: ESTABLISHED_METHOD
+  scope: "Steiger (1980) Z-test for two dependent correlations sharing a common variable promoted from Study 086SvDp3 v3.0."
+  non_transfer: "Tests equality of dependent correlations; does not establish causal direction."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_residualize_logo_steiger
+  citations: [steiger_1980]
+  owners: [statistics]
+
+- id: ANCESTRY.GAVISH_DONOHO_RANK
+  function: enter_core.cross_ancestry.subspace.gavish_donoho_effective_rank
+  status: ESTABLISHED_METHOD
+  scope: "Gavish-Donoho (2014) optimal singular-value hard threshold effective rank promoted from Study 086SvDp2 v3.0."
+  non_transfer: "Effective rank describes linear subspace dimensionality of the observed effect matrix, not latent biological factor count."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_subspace_rank_entropy_calibrated_r
+  citations: [gavish_donoho_2014]
+  owners: [statistics]
+
+- id: ANCESTRY.FRAGMENTATION_ENTROPY
+  function: enter_core.cross_ancestry.subspace.normalized_fragmentation_entropy
+  status: VALIDATED
+  scope: "Normalized Shannon fragmentation entropy H/log(K) of singular-value variance spectrum."
+  non_transfer: "Descriptive concentration metric only; never implies causal heterogeneity."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_subspace_rank_entropy_calibrated_r
+  citations: [cheung_086s]
+  owners: [statistics]
+
+- id: ANCESTRY.CALIBRATED_DEATTENUATED_R
+  function: enter_core.cross_ancestry.subspace.calibrated_deattenuated_r
+  status: VALIDATED
+  scope: "Reliability-calibrated deattenuated correlation with strict bounds checking promoted from Study 086SvD/086SvDp2."
+  non_transfer: "Deattenuation requires valid reliability inputs and never increases statistical significance."
+  evidence:
+    reference:
+      - tests/unit/test_v040_086s_upgrades.py::TestV040Upgrades::test_subspace_rank_entropy_calibrated_r
+  citations: [spearman_1904]
+  owners: [statistics]
