@@ -1,6 +1,9 @@
-"""Pure-numpy PLINK 1.9 allele-aligned LD engine, coupled Kriging eps_op & AFR decoupling — Layer 2.
+"""Pure-numpy PLINK 1.9 allele-aligned LD engine, Schur-Kriging eps_op & AFR decoupling — Layer 2.
 
-Promoted from Study 086SvCp2 v5.0 and Study 086SvE v4.0.
+Promoted from Study 086SvCp2 v5.0 and Study 086SvE v4.0 (package provenance only).
+v0.5.0: Ridge-regularized Schur-complement conditional Kriging (P2-GramRate-ST),
+fail-closed Lifted missingness (no 0.0 coercion), genotype missingness reporting,
+and opt-in Z-sign fallback.
 """
 
 from __future__ import annotations
@@ -28,17 +31,25 @@ class PlinkLDOut:
     n_flipped: int
     n_dropped_ambig: int
     align_mode: str
+    mean_missing_rate: float = 0.0
     bar_increment: int = BAR_INCREMENT
 
 
 @dataclass(frozen=True)
 class CoupledKrigingOut:
-    """Global vs. LD-coupled Kriging LD mismatch audit (eliminates isolated-gene artifact)."""
+    """Global vs. LD-coupled Schur-Kriging LD mismatch audit.
 
-    eps_op_global: float
-    eps_op_coupled: float
+    When degenerate (p < 2, non-finite Z, or < 2 LD-coupled SNPs), the raw float
+    field is ``None`` (never ``0.0``) and the corresponding ``*_lifted`` field
+    carries ``Lifted.missing(MissingReason.UNDERPOWERED | NON_FINITE)``.
+    """
+
+    eps_op_global: float | None
+    eps_op_coupled: float | None
     n_coupled: int
     r_threshold: float
+    eps_op_global_lifted: Lifted[float] = Lifted.missing(MissingReason.NOT_EVALUATED)
+    eps_op_coupled_lifted: Lifted[float] = Lifted.missing(MissingReason.NOT_EVALUATED)
     bar_increment: int = BAR_INCREMENT
 
 
@@ -66,22 +77,37 @@ def align_allele_sign(ea: str, nea: str, a1: str, a2: str) -> int:
     return 0
 
 
-def _kriging_eps_op_raw(R: np.ndarray, z: np.ndarray, rho_shrink: float = 0.05) -> float:
+def _kriging_eps_op_lifted(R: np.ndarray, z: np.ndarray, rho_shrink: float = 0.05) -> Lifted[float]:
+    """Ridge-regularized Schur-complement conditional Kriging mismatch (P2-GramRate-ST).
+
+    Uses the exact leave-one-out precision identity:
+      z_pred_i = z_i - (P z)_i / P_{ii},   where P = ((1 - rho) R + rho I)^{-1}.
+    Returns ``Lifted.missing`` instead of ``0.0`` on degenerate inputs.
+    """
     p = len(z)
-    if p < 2 or not np.all(np.isfinite(z)):
-        return 0.0
+    if p < 2:
+        return Lifted.missing(MissingReason.UNDERPOWERED)
+    if not (np.all(np.isfinite(z)) and np.all(np.isfinite(R))):
+        return Lifted.missing(MissingReason.NON_FINITE)
     z_norm = float(np.linalg.norm(z))
     if z_norm < 1e-8:
-        return 0.0
-    R_s = (1.0 - rho_shrink) * np.asarray(R, dtype=np.float64) + rho_shrink * np.eye(p)
-    R_off = R_s.copy()
-    np.fill_diagonal(R_off, 0.0)
-    z_pred = R_off @ z
+        return Lifted.missing(MissingReason.DEGENERATE_GEOMETRY)
+
+    R_sym = 0.5 * (np.asarray(R, dtype=np.float64) + np.asarray(R, dtype=np.float64).T)
+    R_s = (1.0 - rho_shrink) * R_sym + rho_shrink * np.eye(p, dtype=np.float64)
+    # Enforce strict positive definiteness (P2-GramRate-ST Gram positivity)
+    eigv, eigc = np.linalg.eigh(R_s)
+    eigv_pos = np.maximum(eigv, max(rho_shrink * 0.5, 1e-4))
+    P = eigc @ np.diag(1.0 / eigv_pos) @ eigc.T
+    P_diag = np.maximum(np.diag(P), 1e-12)
+    z_pred = z - (P @ z) / P_diag
+
     denom = float(np.linalg.norm(z_pred))
-    if denom < 1e-8:
-        return 0.0
+    if denom < 1e-8 or not math.isfinite(denom):
+        return Lifted.missing(MissingReason.DEGENERATE_GEOMETRY)
     z_pred_scaled = z_pred * (z_norm / denom)
-    return round(float(np.linalg.norm(z - z_pred_scaled) / (2.0 * z_norm)), 4)
+    val = round(float(np.linalg.norm(z - z_pred_scaled) / (2.0 * z_norm)), 4)
+    return Lifted.of(val)
 
 
 @claim("LD.KRIGING_COUPLED")
@@ -92,20 +118,27 @@ def kriging_ld_eps_op_coupled(
     r_thr: float = 0.10,
     rho_shrink: float = 0.05,
 ) -> CoupledKrigingOut:
-    """Compute both global and LD-coupled Kriging ``eps_op`` (``max_{j!=i} |R_ij| >= r_thr``)."""
+    """Compute both global and LD-coupled Schur-Kriging ``eps_op`` (``max_{j!=i} |R_ij| >= r_thr``)."""
     R_arr = np.asarray(R, dtype=np.float64)
     z_arr = np.asarray(z, dtype=np.float64)
-    eps_global = _kriging_eps_op_raw(R_arr, z_arr, rho_shrink=rho_shrink)
+    eps_global_l = _kriging_eps_op_lifted(R_arr, z_arr, rho_shrink=rho_shrink)
+    eps_global_f = None if eps_global_l.is_missing else eps_global_l.unwrap()
+
     p = len(z_arr)
-    if p < 2 or not np.all(np.isfinite(z_arr)):
-        return CoupledKrigingOut(eps_global, 0.0, 0, r_thr)
+    if p < 2 or not (np.all(np.isfinite(z_arr)) and np.all(np.isfinite(R_arr))):
+        miss_c = Lifted.missing(MissingReason.UNDERPOWERED if p < 2 else MissingReason.NON_FINITE)
+        return CoupledKrigingOut(eps_global_f, None, 0, r_thr, eps_global_l, miss_c)
+
     R_off = np.abs(R_arr.copy())
     np.fill_diagonal(R_off, 0.0)
     coupled = np.where(np.max(R_off, axis=1) >= r_thr)[0]
     if coupled.size < 2:
-        return CoupledKrigingOut(eps_global, 0.0, int(coupled.size), r_thr)
-    eps_coup = _kriging_eps_op_raw(R_arr[np.ix_(coupled, coupled)], z_arr[coupled], rho_shrink=rho_shrink)
-    return CoupledKrigingOut(eps_global, eps_coup, int(coupled.size), r_thr)
+        miss_c = Lifted.missing(MissingReason.UNDERPOWERED)
+        return CoupledKrigingOut(eps_global_f, None, int(coupled.size), r_thr, eps_global_l, miss_c)
+
+    eps_coup_l = _kriging_eps_op_lifted(R_arr[np.ix_(coupled, coupled)], z_arr[coupled], rho_shrink=rho_shrink)
+    eps_coup_f = None if eps_coup_l.is_missing else eps_coup_l.unwrap()
+    return CoupledKrigingOut(eps_global_f, eps_coup_f, int(coupled.size), r_thr, eps_global_l, eps_coup_l)
 
 
 @claim("LD.AFR_DECOUPLING")
@@ -127,8 +160,13 @@ def read_plink_ld_matrix(
     ea_vec: Sequence[str] | None = None,
     nea_vec: Sequence[str] | None = None,
     min_call_rate: float = 0.80,
+    allow_z_fallback: bool = False,
 ) -> PlinkLDOut:
-    """Pure-numpy PLINK 1.9 ``.bed/.bim/.fam`` allele-aligned signed LD matrix reader."""
+    """Pure-numpy PLINK 1.9 ``.bed/.bim/.fam`` allele-aligned signed LD matrix reader.
+
+    Reports ``mean_missing_rate`` across retained SNPs. Z-sign fallback is disabled
+    by default (``allow_z_fallback=False``) to avoid masking real allele-swap errors.
+    """
     pref = Path(plink_prefix)
     bed_p, bim_p, fam_p = Path(f"{pref}.bed"), Path(f"{pref}.bim"), Path(f"{pref}.fam")
     if not (bed_p.exists() and bim_p.exists() and fam_p.exists()):
@@ -165,6 +203,7 @@ def read_plink_ld_matrix(
     lut = np.array([2.0, np.nan, 1.0, 0.0], dtype=np.float64)
     unit_rows: list[np.ndarray] = []
     valid_pos: list[int] = []
+    miss_rates: list[float] = []
     n_flipped = 0
     n_dropped = 0
 
@@ -194,7 +233,8 @@ def read_plink_ld_matrix(
             codes[3::4] = (raw >> 6) & 0x03
             g = lut[codes[:n_samples]]
             fin = np.isfinite(g)
-            if int(np.sum(fin)) < max(20, int(min_call_rate * n_samples)):
+            n_fin = int(np.sum(fin))
+            if n_fin < max(20, int(min_call_rate * n_samples)):
                 continue
             mu = float(np.mean(g[fin]))
             centered = sgn * (np.where(fin, g, mu) - mu)
@@ -203,6 +243,7 @@ def read_plink_ld_matrix(
                 continue
             unit_rows.append(centered / norm)
             valid_pos.append(pos)
+            miss_rates.append(float(1.0 - n_fin / n_samples))
 
     if len(valid_pos) < 3:
         return PlinkLDOut(None, len(matched_pos), len(valid_pos), n_flipped, n_dropped, "FEWER_THAN_3_VALID")
@@ -214,7 +255,7 @@ def read_plink_ld_matrix(
 
     if has_alleles:
         align_mode = "ALLELE_EXACT"
-    elif z_vec is not None and len(z_vec) == len(rsids):
+    elif allow_z_fallback and z_vec is not None and len(z_vec) == len(rsids):
         z_sub = np.asarray(z_vec, dtype=np.float64)[valid_pos]
         lead_i = int(np.argmax(np.abs(z_sub)))
         flips = np.ones(len(valid_pos), dtype=np.float64)
@@ -237,4 +278,5 @@ def read_plink_ld_matrix(
     d_norm = np.sqrt(np.maximum(np.diag(R_psd), 1e-12))
     R_psd = R_psd / np.outer(d_norm, d_norm)
     np.fill_diagonal(R_psd, 1.0)
-    return PlinkLDOut(R_psd, len(matched_pos), len(valid_pos), n_flipped, n_dropped, align_mode)
+    mean_miss = round(float(np.mean(miss_rates)), 5) if miss_rates else 0.0
+    return PlinkLDOut(R_psd, len(matched_pos), len(valid_pos), n_flipped, n_dropped, align_mode, mean_miss)

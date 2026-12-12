@@ -1,6 +1,8 @@
 """Confounder-signature residualization, LOGO polygenicity jackknife & Steiger Z-test — Layer 2.
 
-Promoted from Study 086SvCp2 v5.0, 086SvE v4.0, and 086SvDp3 v3.0.
+Promoted from Study 086SvCp2 v5.0, 086SvE v4.0, and 086SvDp3 v3.0 (package provenance only).
+v0.5.0: Robust Huber IRLS default (Dual-Ledger-DM-Mind-Obs-A/B) and fail-closed
+empty residualized_z when under-powered (< 6 shared genes) or degenerate.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from enter_core.types import BAR_INCREMENT, Lifted, MissingReason, require_rng
 
 @dataclass(frozen=True)
 class ResidualizeOut:
-    """Result of OLS confounder-signature residualization with bootstrap 95% CIs."""
+    """Result of confounder-signature residualization with bootstrap 95% CIs."""
 
     n_shared: int
     slope: Lifted[float]
@@ -27,6 +29,8 @@ class ResidualizeOut:
     corr_p: Lifted[float]
     residualized_z: dict[str, float]
     target_ci95: dict[str, tuple[float, float]]
+    residualized: bool = True
+    estimator: str = "huber_irls"
     bar_increment: int = BAR_INCREMENT
 
 
@@ -55,6 +59,26 @@ class SteigerOut:
     bar_increment: int = BAR_INCREMENT
 
 
+def _fit_huber_line(x: np.ndarray, y: np.ndarray, *, c: float = 1.345, max_iter: int = 25) -> tuple[float, float]:
+    """Iteratively reweighted least squares (Huber M-estimator) for y ~ intercept + slope * x."""
+    X = np.column_stack([np.ones_like(x), x])
+    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
+    for _ in range(max_iter):
+        resid = y - X @ beta
+        mad = float(np.median(np.abs(resid - np.median(resid))))
+        scale = max(1.4826 * mad, 1e-6)
+        u = np.abs(resid) / scale
+        w = np.where(u <= c, 1.0, c / np.maximum(u, 1e-12))
+        Xw = X * w[:, None]
+        yw = y * w
+        beta_new, *_ = np.linalg.lstsq(Xw, yw, rcond=None)
+        if float(np.max(np.abs(beta_new - beta))) < 1e-7:
+            beta = beta_new
+            break
+        beta = beta_new
+    return float(beta[1]), float(beta[0])
+
+
 @claim("META.RESIDUALIZE_SIGNATURE")
 def residualize_confounder_signature(
     disease_z: Mapping[str, float],
@@ -62,26 +86,36 @@ def residualize_confounder_signature(
     *,
     target_genes: Sequence[str] = (),
     n_boot: int = 500,
+    robust: bool = True,
     rng: np.random.Generator | None = None,
 ) -> ResidualizeOut:
-    """Regress disease gene Z-scores on a confounder signature (e.g. chronic antipsychotic DE)."""
+    """Regress disease gene Z-scores on a confounder signature (e.g. chronic antipsychotic DE).
+
+    Fails closed (returns empty ``residualized_z`` and ``residualized=False``) when
+    fewer than 6 shared finite genes exist or confounder variance vanishes.
+    """
     gen = require_rng(rng)
     shared = [
         g for g in confounder_z
         if g in disease_z and math.isfinite(float(disease_z[g])) and math.isfinite(float(confounder_z[g]))
     ]
+    est_name = "huber_irls" if robust else "ols"
     if len(shared) < 6:
         miss = Lifted.missing(MissingReason.UNDERPOWERED)
-        return ResidualizeOut(len(shared), miss, miss, miss, miss, dict(disease_z), {})
+        return ResidualizeOut(len(shared), miss, miss, miss, miss, {}, {}, False, est_name)
 
     x = np.array([float(confounder_z[g]) for g in shared], dtype=np.float64)
     y = np.array([float(disease_z[g]) for g in shared], dtype=np.float64)
     if float(np.std(x)) <= 1e-10:
         miss = Lifted.missing(MissingReason.DEGENERATE_GEOMETRY)
-        return ResidualizeOut(len(shared), miss, miss, miss, miss, dict(disease_z), {})
+        return ResidualizeOut(len(shared), miss, miss, miss, miss, {}, {}, False, est_name)
 
     lr = stats.linregress(x, y)
-    slope, intercept, r_val, p_val = float(lr.slope), float(lr.intercept), float(lr.rvalue), float(lr.pvalue)
+    r_val, p_val = float(lr.rvalue), float(lr.pvalue)
+    if robust:
+        slope, intercept = _fit_huber_line(x, y)
+    else:
+        slope, intercept = float(lr.slope), float(lr.intercept)
 
     resid_map = {str(k): float(v) for k, v in disease_z.items()}
     for g in shared:
@@ -96,9 +130,13 @@ def residualize_confounder_signature(
             idx = gen.integers(0, n_s, size=n_s)
             xb, yb = x[idx], y[idx]
             if float(np.std(xb)) > 1e-8:
-                lrb = stats.linregress(xb, yb)
-                boot_slopes.append(float(lrb.slope))
-                boot_ints.append(float(lrb.intercept))
+                if robust:
+                    sb, ib = _fit_huber_line(xb, yb)
+                else:
+                    lrb = stats.linregress(xb, yb)
+                    sb, ib = float(lrb.slope), float(lrb.intercept)
+                boot_slopes.append(sb)
+                boot_ints.append(ib)
         if len(boot_slopes) >= 20:
             sb_arr = np.asarray(boot_slopes, dtype=np.float64)
             ib_arr = np.asarray(boot_ints, dtype=np.float64)
@@ -115,6 +153,8 @@ def residualize_confounder_signature(
         corr_p=Lifted.of(p_val),
         residualized_z=resid_map,
         target_ci95=ci_map,
+        residualized=True,
+        estimator=est_name,
         bar_increment=BAR_INCREMENT,
     )
 
