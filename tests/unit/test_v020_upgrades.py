@@ -38,7 +38,7 @@ ENV_SCHEMA = json.loads((PKG_ROOT / "schemas" / "result_envelope_v1.json").read_
 
 class TestV020Upgrades(unittest.TestCase):
     def test_version_and_cli_no_runpy_warning(self) -> None:
-        self.assertEqual(enter_core.__version__, "0.3.0")
+        self.assertEqual(enter_core.__version__, "0.4.0")
         proc = subprocess.run(
             [sys.executable, "-W", "error", "-m", "enter_core.cli.main", "--help"],
             cwd=str(PKG_ROOT),

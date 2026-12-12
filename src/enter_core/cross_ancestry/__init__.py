@@ -8,6 +8,12 @@ from enter_core.cross_ancestry.jaccard_nulls import (
 )
 from enter_core.cross_ancestry.rank1 import Rank1LRTOut, rank1_lrt
 from enter_core.cross_ancestry.rg import DeattenuatedRgOut, deattenuated_rg
+from enter_core.cross_ancestry.subspace import (
+    SubspaceRankOut,
+    calibrated_deattenuated_r,
+    gavish_donoho_effective_rank,
+    normalized_fragmentation_entropy,
+)
 
 __all__ = [
     "CrossAncestryJaccardOut",
@@ -17,5 +23,9 @@ __all__ = [
     "cross_ancestry_jaccard_nulls",
     "deattenuated_rg",
     "deletion_trace_overlap_check",
+    "SubspaceRankOut",
+    "calibrated_deattenuated_r",
+    "gavish_donoho_effective_rank",
+    "normalized_fragmentation_entropy",
     "rank1_lrt",
 ]

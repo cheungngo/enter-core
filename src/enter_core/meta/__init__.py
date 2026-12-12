@@ -26,9 +26,23 @@ from enter_core.meta.pooling import (
 
 from enter_core.meta.cascade import RelativeCancelOut, relative_sign_cancellation_audit
 from enter_core.meta.heterogeneity import MomentQuotientOut, moment_quotient_outlier_screen
+from enter_core.meta.residualize import (
+    LogoJackknifeOut,
+    ResidualizeOut,
+    SteigerOut,
+    leave_one_gene_out_jackknife,
+    residualize_confounder_signature,
+    steiger_dependent_r_test,
+)
 from enter_core.meta.wpm import WPMAuditOut, wpm_locus_sensitivity_audit
 
 __all__ = [
+    "LogoJackknifeOut",
+    "ResidualizeOut",
+    "SteigerOut",
+    "leave_one_gene_out_jackknife",
+    "residualize_confounder_signature",
+    "steiger_dependent_r_test",
     "wpm_locus_sensitivity_audit",
     "relative_sign_cancellation_audit",
     "moment_quotient_outlier_screen",

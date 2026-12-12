@@ -10,7 +10,9 @@ from enter_core.coloc import (
     AssociationOut,
     ColocPriors,
     HeidiInput,
+    HyPrColocOut,
     coloc_power,
+    compute_hyprcoloc,
     promote_h1_to_h2,
     seesaw_coloc_power_budget,
 )
@@ -23,7 +25,19 @@ from enter_core.combine import (
     simes,
     weyl_stouffer_interval,
 )
-from enter_core.ld import BlockDiagonalLD, LDBlock, MeffMethod, chebyshev_spectral_screen, effective_num_tests
+from enter_core.ld import (
+    BlockDiagonalLD,
+    CoupledKrigingOut,
+    LDBlock,
+    MeffMethod,
+    PlinkLDOut,
+    afr_ld_decoupling_index,
+    align_allele_sign,
+    chebyshev_spectral_screen,
+    effective_num_tests,
+    kriging_ld_eps_op_coupled,
+    read_plink_ld_matrix,
+)
 from enter_core.meta import (
     AlleleRelation,
     Compartment,
@@ -39,7 +53,13 @@ from enter_core.meta import (
     harmonise_alleles,
     moment_quotient_outlier_screen,
     pool_effects,
+    LogoJackknifeOut,
+    ResidualizeOut,
+    SteigerOut,
+    leave_one_gene_out_jackknife,
     relative_sign_cancellation_audit,
+    residualize_confounder_signature,
+    steiger_dependent_r_test,
     wpm_locus_sensitivity_audit,
 )
 from enter_core.multitest import AdjustMethod, FamilyDependence, WithinDependence, adjust_pvalues, bb2014
@@ -53,7 +73,19 @@ from enter_core.numerics import (
     spectral_paving_regularize,
 )
 from enter_core.ranking import cutoff_stability_certificate
-from enter_core.perturbation import L1000SignConvention, score_l1000_reversal
+from enter_core.cross_ancestry import (
+    SubspaceRankOut,
+    calibrated_deattenuated_r,
+    gavish_donoho_effective_rank,
+    normalized_fragmentation_entropy,
+)
+from enter_core.perturbation import (
+    DualBackfireRow,
+    L1000SignConvention,
+    efficacy_gated_pareto_frontier,
+    score_dual_backfire_reversal,
+    score_l1000_reversal,
+)
 from enter_core.types import (
     BAR_INCREMENT,
     ClinicalEvidence,
@@ -149,5 +181,26 @@ __all__ = [
     "simes",
     "spawn_rngs",
     "spectral_paving_regularize",
+    "CoupledKrigingOut",
+    "DualBackfireRow",
+    "HyPrColocOut",
+    "LogoJackknifeOut",
+    "PlinkLDOut",
+    "ResidualizeOut",
+    "SteigerOut",
+    "SubspaceRankOut",
+    "afr_ld_decoupling_index",
+    "align_allele_sign",
+    "calibrated_deattenuated_r",
+    "compute_hyprcoloc",
+    "efficacy_gated_pareto_frontier",
+    "gavish_donoho_effective_rank",
+    "kriging_ld_eps_op_coupled",
+    "leave_one_gene_out_jackknife",
+    "normalized_fragmentation_entropy",
+    "read_plink_ld_matrix",
+    "residualize_confounder_signature",
+    "score_dual_backfire_reversal",
+    "steiger_dependent_r_test",
     "weyl_stouffer_interval",
 ]
