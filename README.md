@@ -1,4 +1,4 @@
-# `enter-core` v0.4.0
+# `enter-core` v0.5.0
 
 Audited, fail-closed statistical, evidence-type, and governance kernel shared by `cgr-enter` and `enter-twas`.
 
@@ -7,16 +7,16 @@ Audited, fail-closed statistical, evidence-type, and governance kernel shared by
 Until `enter-core` is published to PyPI with Trusted Publishing, install directly from GitHub:
 
 ```bash
-pip install "git+https://github.com/cheungngo/enter-core@v0.4.0"
+pip install "git+https://github.com/cheungngo/enter-core@v0.5.0"
 # Optional extras:
-pip install "enter-core[all] @ git+https://github.com/cheungngo/enter-core@v0.4.0"
+pip install "enter-core[all] @ git+https://github.com/cheungngo/enter-core@v0.5.0"
 ```
 
 ## Ecosystem Compatibility
 
 | `enter-core` | `cgr-enter` | `enter-twas` | Shared Guarantees |
 |---|---|---|---|
-| `0.4.0` | `>=5.2.0` | `>=1.6.0` | `BAR_INCREMENT = 0`, ADR-002 log-space ACAT, ADR-003 L1000, ADR-005 quarantine |
+| `0.5.0` | `>=5.3.0` | `>=1.7.0` | `BAR_INCREMENT = 0`, ADR-002 log-space ACAT, ADR-003 L1000, ADR-005 quarantine |
 
 ## CLI
 
@@ -27,7 +27,7 @@ enter claims table --format latex
 enter verify --config caches.yaml --data-root /path/to/data --lock lock.json
 ```
 
-## What's New in v0.4.0 (Promoted from Study 086S & 086S-O Pipelines)
+## What's New in v0.5.0 (Promoted from Study 086S & 086S-O Pipelines)
 
 - **Multi-Trait Colocalization (`enter_core.coloc.hyprcoloc`):** `compute_hyprcoloc` (Wakefield log-ABF $K$-trait joint colocalization with `PP_coloc`, `PP_regional`, candidate SNP, and strict `Lifted.missing` on degenerate inputs).
 - **Allele-Aligned PLINK LD, Coupled Kriging & AFR Decoupling (`enter_core.ld.plink`):** Pure-numpy PLINK 1.9 `.bed/.bim/.fam` reader (`read_plink_ld_matrix`) with exact/swapped/complement strand alignment (`align_allele_sign`) and Kriging lead-LD fallback; local vs. global `kriging_ld_eps_op_coupled` (`max_{j!=i}|R_ij| >= 0.10`); and `afr_ld_decoupling_index` ($1 - r^2_{\text{AFR}}/r^2_{\text{EUR}}$).

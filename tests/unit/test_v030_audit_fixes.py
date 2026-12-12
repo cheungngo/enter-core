@@ -14,7 +14,7 @@ from enter_core.types import FlagCode
 
 class TestV030AuditFixes(unittest.TestCase):
     def test_supply_chain_markers_and_api_snapshot(self) -> None:
-        self.assertEqual(enter_core.__version__, "0.4.0")
+        self.assertEqual(enter_core.__version__, "0.5.0")
         self.assertEqual(enter_core.__distribution__, "enter-core")
         self.assertEqual(enter_core.__maintainer__, "Ngo Cheung")
         self.assertEqual(enter_core.BAR_INCREMENT, 0)

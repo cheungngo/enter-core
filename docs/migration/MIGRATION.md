@@ -1,8 +1,8 @@
-# Migration Guide: `cgr_enter v3.0.0` & `Enter-TWAS v1.1.0` -> `enter_core`
+# Migration Guide: `cgr_enter v5.3.0.0.0` & `Enter-TWAS v1.7.0.0` -> `enter_core`
 
 ## API Mapping & Behavior Changes
 
-| cgr_enter v3 | Enter-TWAS v1.1 | `enter_core` | Behavior Change |
+| cgr_enter v5.3.0 | Enter-TWAS v1.7.0 | `enter_core` | Behavior Change |
 |---|---|---|---|
 | `acat_combine` | `cauchy_acat` | `enter_core.combine.acat` | Log-space `PValue`; exact `1/tan(pi*p)` and `atan2(1, T)/pi`; weight validation. Avoids underflow at `T > 1e8` and `|z| > 38`. |
 | `frame_perturbed_stouffer` | LD sensitivity Stouffer | `combine.stouffer.correlated_stouffer` + `weyl_stouffer_interval` | Requires block bootstrap over LD blocks (row-iid raises); reports unconditional size bound `alpha + (1 - q_b)` and `GRH-v9`/`Oai119/A` diagnostics. |

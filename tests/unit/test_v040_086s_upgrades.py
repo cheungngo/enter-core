@@ -41,7 +41,7 @@ def _pack_plink_snp(genos: list[int]) -> bytes:
 
 class TestV040Upgrades(unittest.TestCase):
     def test_version_and_lock(self) -> None:
-        self.assertEqual(enter_core.__version__, "0.4.0")
+        self.assertEqual(enter_core.__version__, "0.5.0")
         self.assertEqual(BAR_INCREMENT, 0)
 
     def test_hyprcoloc_shared_vs_null(self) -> None:

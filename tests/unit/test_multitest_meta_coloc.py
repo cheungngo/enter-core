@@ -4,6 +4,7 @@ import numpy as np
 
 from enter_core.coloc import AssociationOut, HeidiInput, coloc_power, promote_h1_to_h2
 from enter_core.experimental import glassy_ld_jamming_diagnostic
+from enter_core.types import ExperimentalWarning
 from enter_core.ld import MeffMethod, effective_num_tests
 from enter_core.meta import (
     AlleleRelation,
@@ -123,7 +124,8 @@ class TestColoc(unittest.TestCase):
         self.assertEqual(r_heidi.value.gate, GateOutcome.UNDETERMINED)
 
         # ADR-005: ExperimentalResult refused at runtime
-        exp = glassy_ld_jamming_diagnostic(make_ar1_ld(4, 0.5))
+        with self.assertWarns(ExperimentalWarning):
+            exp = glassy_ld_jamming_diagnostic(make_ar1_ld(4, 0.5))
         with self.assertRaises(TypeError):
             promote_h1_to_h2(association=exp, smr_fdr=0.01, f_stat=20.0, heidi=HeidiInput(0.5, 5), pp_h4=0.9, cone_compatible=True)  # type: ignore[arg-type]
 
