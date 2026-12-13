@@ -7,7 +7,16 @@ from enter_core.types.evidence import (
     GateOutcome,
     GeneticTier,
 )
-from enter_core.types.lifted import Lifted, LiftedMeanResult, MissingReason, MissingValueError, lifted_mean
+from enter_core.types.lifted import (
+    Lifted,
+    LiftedMeanResult,
+    MissingReason,
+    MissingValueError,
+    is_missing_token,
+    lifted_mean,
+    parse_lifted_scalar,
+    serialize_lifted_value,
+)
 from enter_core.types.pvalue import PValue, Tail
 from enter_core.types.result import (
     DocumentaryRubric,
@@ -40,7 +49,10 @@ __all__ = [
     "Provenance",
     "Result",
     "Tail",
+    "is_missing_token",
     "lifted_mean",
+    "parse_lifted_scalar",
+    "serialize_lifted_value",
     "non_transfer_token",
     "require_rng",
     "seed_lineage",

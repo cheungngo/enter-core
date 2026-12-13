@@ -12,7 +12,10 @@ from enter_core.coloc import (
     HeidiInput,
     HyPrColocOut,
     coloc_power,
+    StratifiedHyPrColocOut,
     compute_hyprcoloc,
+    compute_pairwise_coloc_pph4,
+    stratify_hyprcoloc_tier,
     promote_h1_to_h2,
     seesaw_coloc_power_budget,
 )
@@ -102,7 +105,10 @@ from enter_core.types import (
     Provenance,
     Result,
     Tail,
+    is_missing_token,
     lifted_mean,
+    parse_lifted_scalar,
+    serialize_lifted_value,
     require_rng,
     spawn_rngs,
 )
@@ -204,3 +210,19 @@ __all__ = [
     "steiger_dependent_r_test",
     "weyl_stouffer_interval",
 ]
+
+from enter_core.cross_ancestry.ld_decoupling import (
+    MatchedPairLDOut,
+    classify_cross_ancestry_ld_decoupling,
+    compute_matched_pair_r2,
+)
+from enter_core.perturbation.sigcom_client import (
+    AgentLiveScore,
+    HttpPostDiag,
+    SigComDualLiveOut,
+    aggregate_stack_live_scores,
+    http_post_json_diag,
+    match_pert_scores_to_agents,
+    query_sigcom_dual_live,
+)
+from enter_core.spatial.visium_io import VisiumPivotOut, pivot_spatiallibd_long_to_donor_contrast

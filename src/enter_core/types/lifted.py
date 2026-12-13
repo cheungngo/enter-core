@@ -29,6 +29,7 @@ class MissingReason(str, Enum):
     LOW_COVERAGE = "LOW_COVERAGE"
     NOT_COMPUTED = "NOT_COMPUTED"
     NOT_EVALUATED = "NOT_EVALUATED"
+    NO_OVERLAP_SNPS = "NO_OVERLAP_SNPS"
     UNMEASURED_LAYER = "UNMEASURED_LAYER"
     PALINDROMIC_DROPPED = "PALINDROMIC_DROPPED"
     WEIGHT_FIT_FAILED = "WEIGHT_FIT_FAILED"
@@ -278,3 +279,89 @@ def lifted_mean(
         coverage=cov,
         missing_reasons=frozenset(reasons),
     )
+
+
+_MISSING_STRING_TOKENS: frozenset[str] = frozenset(
+    {"", "na", "nan", "n/a", "none", "null", "inf", "-inf", "+inf", "⊥", "missing", "missing_sentinel"}
+)
+
+
+def is_missing_token(value: Any) -> bool:
+    """Return True if *value* represents a lifted missing value, non-finite float, or serialized sentinel."""
+    if value is None:
+        return True
+    if isinstance(value, Lifted):
+        return value.is_missing
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, (int, float)):
+        return not math.isfinite(float(value))
+    if isinstance(value, str):
+        s = value.strip()
+        if s.lower() in _MISSING_STRING_TOKENS:
+            return True
+        if s.startswith("MissingSentinel(") or s.startswith("Lifted.missing(") or s.startswith("⊥("):
+            return True
+        return False
+    # duck-type MissingSentinel / LiftedValue from standalone repos
+    cls_name = type(value).__name__
+    if cls_name in {"MissingSentinel", "LiftedValue"}:
+        if hasattr(value, "is_missing"):
+            return bool(value.is_missing)
+        return True
+    return False
+
+
+def _infer_reason_from_token(token: str) -> MissingReason:
+    upper = token.upper()
+    for reason in MissingReason:
+        if reason.name in upper or reason.value.upper() in upper:
+            return reason
+    return MissingReason.NOT_EVALUATED
+
+
+def parse_lifted_scalar(
+    value: Any,
+    *,
+    default_reason: MissingReason = MissingReason.NOT_EVALUATED,
+) -> Lifted[float]:
+    """Parse a scalar from CSV/Parquet/JSON into ``Lifted[float]`` without silent zero coercion.
+
+    Handles numeric scalars, ``Lifted``, stringified ``MissingSentinel('...')``,
+    ``Lifted.missing(...)``, ``⊥(...)``, and standard NA/NaN strings losslessly.
+    """
+    if isinstance(value, Lifted):
+        if value.is_missing:
+            return Lifted.missing(value.reasons)
+        inner = value.unwrap()
+        if isinstance(inner, bool) or not isinstance(inner, (int, float)):
+            return Lifted.missing(default_reason)
+        fval = float(inner)
+        return Lifted.of(fval) if math.isfinite(fval) else Lifted.missing(MissingReason.NON_FINITE)
+    if is_missing_token(value):
+        if isinstance(value, str):
+            return Lifted.missing(_infer_reason_from_token(value))
+        return Lifted.missing(default_reason)
+    if isinstance(value, bool):
+        return Lifted.missing(default_reason)
+    try:
+        fval = float(value)
+    except (TypeError, ValueError):
+        return Lifted.missing(default_reason)
+    if not math.isfinite(fval):
+        return Lifted.missing(MissingReason.NON_FINITE)
+    return Lifted.of(fval)
+
+
+def serialize_lifted_value(value: Lifted[Any] | float | None) -> str:
+    """Serialize a ``Lifted`` scalar into a canonical CSV-safe string preserving missing reasons."""
+    if value is None:
+        return f"MissingSentinel({MissingReason.NOT_EVALUATED.name!r})"
+    if isinstance(value, Lifted):
+        if value.is_missing:
+            reasons_txt = ",".join(r.name for r in value.reasons)
+            return f"MissingSentinel({reasons_txt!r})"
+        return str(value.unwrap())
+    if isinstance(value, float) and not math.isfinite(value):
+        return f"MissingSentinel({MissingReason.NON_FINITE.name!r})"
+    return str(value)

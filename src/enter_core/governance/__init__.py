@@ -14,7 +14,7 @@ from enter_core.governance.ledger import (
 from enter_core.governance.live_checks import LIVE_CHECK_REGISTRY, LiveCheckResult, run_live_check
 from enter_core.governance.lockfile import Lockfile, LockfileError, load_lockfile, pin_lockfile
 from enter_core.governance.merkle import MerkleDirectoryReport, merkle_sha256_directory, sha256_file
-from enter_core.governance.paths import PathEscapeError, resolve_confined
+from enter_core.governance.paths import PathEscapeError, bounded_glob, resolve_confined
 from enter_core.governance.strict_json import dumps_strict
 
 from enter_core.governance.colab_compat import ConfigAuditOut, build_ledger_from_config, load_cache_config, run_config_audit
@@ -42,7 +42,7 @@ __all__ = [
     "load_lockfile",
     "merkle_sha256_directory",
     "pin_lockfile",
-    "resolve_confined",
+    "bounded_glob", "resolve_confined",
     "run_live_check",
     "sha256_file",
     "strict_failures",

@@ -9,7 +9,16 @@ from pathlib import Path
 from typing import Callable, Sequence
 
 
-@dataclass(frozen=True, slots=True)
+RULE_CODES: dict[str, str] = {
+    "EC001": "Silent zero-coercion via boolean `or 0` / ternary fallback",
+    "EC002": "Silent zero imputation via fillna(0) / nan_to_num(nan=0)",
+    "EC003": "Structural mutation of BAR_INCREMENT != 0",
+    "EC004": "Silent dict.get(key, 0) numeric coercion",
+    "EC005": "Unbounded recursive os.walk() or Path.rglob() (FUSE safety violation)",
+}
+
+
+@dataclass(frozen=True)
 class ASTViolation:
     path: str
     cell_index: int | None
@@ -178,6 +187,45 @@ def _strip_notebook_magics(source: str) -> str:
         return ""
     cleaned = [("" if ln.lstrip().startswith(("%", "!")) else ln) for ln in lines]
     return "\n".join(cleaned)
+
+
+
+
+def rule_unbounded_walk(
+    tree: ast.AST,
+    lines: list[str],
+    path: str,
+    cell_index: int | None,
+) -> list[ASTViolation]:
+    """EC005: Flag unbounded os.walk() or .rglob() calls unless annotated `# enter: allow-walk`."""
+    out: list[ASTViolation] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            attr = node.func.attr
+            is_os_walk = (
+                attr == "walk"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "os"
+            )
+            is_rglob = attr == "rglob"
+            if is_os_walk or is_rglob:
+                lineno = getattr(node, "lineno", 1)
+                line_txt = lines[lineno - 1] if 1 <= lineno <= len(lines) else ""
+                if "enter: allow-walk" not in line_txt and "enter: allow-zero" not in line_txt:
+                    out.append(
+                        ASTViolation(
+                            path=path,
+                            cell_index=cell_index,
+                            lineno=lineno,
+                            col=int(node.col_offset) if hasattr(node, "col_offset") else -1,
+                            rule_id="EC005",
+                            message="Unbounded recursive os.walk()/rglob() prohibited on FUSE; use bounded_glob(..., max_depth<=2)",
+                        )
+                    )
+    return out
+
+
+FUSE_SAFE_PLUGINS: tuple[RulePlugin, ...] = (*DEFAULT_PLUGINS, rule_unbounded_walk)
 
 
 def lint_python_source(

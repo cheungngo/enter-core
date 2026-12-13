@@ -6,6 +6,11 @@ from enter_core.cross_ancestry.jaccard_nulls import (
     cross_ancestry_jaccard_nulls,
     deletion_trace_overlap_check,
 )
+from enter_core.cross_ancestry.ld_decoupling import (
+    MatchedPairLDOut,
+    classify_cross_ancestry_ld_decoupling,
+    compute_matched_pair_r2,
+)
 from enter_core.cross_ancestry.rank1 import Rank1LRTOut, rank1_lrt
 from enter_core.cross_ancestry.rg import DeattenuatedRgOut, deattenuated_rg
 from enter_core.cross_ancestry.subspace import (
@@ -19,7 +24,10 @@ __all__ = [
     "CrossAncestryJaccardOut",
     "DeattenuatedRgOut",
     "DeletionTraceOut",
+    "MatchedPairLDOut",
     "Rank1LRTOut",
+    "classify_cross_ancestry_ld_decoupling",
+    "compute_matched_pair_r2",
     "cross_ancestry_jaccard_nulls",
     "deattenuated_rg",
     "deletion_trace_overlap_check",

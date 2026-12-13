@@ -8,6 +8,8 @@ empty residualized_z when under-powered (< 6 shared genes) or degenerate.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
+from typing import Any
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
@@ -227,3 +229,72 @@ def steiger_dependent_r_test(r12: float, r13: float, r23: float, n: int) -> Stei
     z_stat = (z12 - z13) / se
     p_val = float(2.0 * stats.norm.sf(abs(z_stat)))
     return SteigerOut(n, r12, r13, r23, Lifted.of(round(z_stat, 4)), Lifted.of(p_val))
+
+
+def extract_stat_vector(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    gene_keys: Sequence[str] = ("gene", "gene_symbol", "symbol", "hgnc_symbol", "Gene"),
+    stat_keys: Sequence[str] = ("beta_re", "AP_Z", "Z", "z", "logFC", "log2FoldChange", "beta", "t"),
+    se_keys: Sequence[str] = ("se_re", "SE", "se", "stderr"),
+    convert_beta_se_to_z: bool = False,
+) -> tuple[dict[str, float], str]:
+    """Extract a ``gene -> float`` stat mapping across heterogeneous bulk/snRNA-seq schemas."""
+    out: dict[str, float] = {}
+    matched_col = "NONE"
+    for row in records:
+        gene = ""
+        for gk in gene_keys:
+            if gk in row and row[gk] is not None and str(row[gk]).strip():
+                gene = str(row[gk]).strip().upper()
+                break
+        if not gene:
+            continue
+        val = float("nan")
+        col_used = ""
+        for sk in stat_keys:
+            if sk in row and row[sk] is not None:
+                try:
+                    val = float(row[sk])
+                    col_used = sk
+                    break
+                except (TypeError, ValueError):
+                    pass
+        if not math.isfinite(val):
+            continue
+        if convert_beta_se_to_z and col_used in ("beta_re", "beta"):
+            for sek in se_keys:
+                if sek in row and row[sek] is not None:
+                    try:
+                        se_v = float(row[sek])
+                        if math.isfinite(se_v) and se_v > 0.0:
+                            val = val / se_v
+                            col_used = f"{col_used}/{sek}"
+                            break
+                    except (TypeError, ValueError):
+                        pass
+        out[gene] = val
+        if matched_col == "NONE" and col_used:
+            matched_col = col_used
+    return out, matched_col
+
+
+def dual_cohort_confounder_residualize(
+    *,
+    target_by_gene: Mapping[str, float],
+    confounder_by_gene: Mapping[str, float],
+    cohort_maps: Mapping[str, Mapping[str, float]],
+    rng: np.random.Generator,
+    min_overlap: int = 5,
+) -> dict[str, ResidualizeOut | None]:
+    """Run confounder residualization side-by-side across multiple cohorts (e.g. bulk + snRNA-seq)."""
+    results: dict[str, ResidualizeOut | None] = {}
+    for cname, cmap in cohort_maps.items():
+        common = sorted(set(target_by_gene.keys()) & set(confounder_by_gene.keys()) & set(cmap.keys()))
+        if len(common) < min_overlap:
+            results[cname] = None
+            continue
+        y = np.array([float(cmap[g]) for g in common], dtype=np.float64)
+        x_conf = np.array([float(confounder_by_gene[g]) for g in common], dtype=np.float64)
+        results[cname] = residualize_confounder_signature(y, x_conf, rng=rng)
+    return results

@@ -31,6 +31,8 @@ from enter_core.meta.residualize import (
     ResidualizeOut,
     SteigerOut,
     leave_one_gene_out_jackknife,
+    dual_cohort_confounder_residualize,
+    extract_stat_vector,
     residualize_confounder_signature,
     steiger_dependent_r_test,
 )
@@ -41,6 +43,8 @@ __all__ = [
     "ResidualizeOut",
     "SteigerOut",
     "leave_one_gene_out_jackknife",
+    "dual_cohort_confounder_residualize",
+    "extract_stat_vector",
     "residualize_confounder_signature",
     "steiger_dependent_r_test",
     "wpm_locus_sensitivity_audit",

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -202,4 +203,126 @@ def compute_hyprcoloc_result(
             claim_id="COLOC.HYPRCOLOC",
         ),
         flags=tuple(flags),
+    )
+
+
+@dataclass(frozen=True)
+class StratifiedHyPrColocOut:
+    """Joint multi-trait HyPrColoc paired with anchor-trait pairwise PP.H4 stratification."""
+
+    anchor_trait: str
+    joint_pp: float
+    pairwise_pph4: dict[str, float]
+    max_anchor_pairwise_pph4: float
+    best_secondary_trait: str | None
+    joint_pass: bool
+    pairwise_anchor_pass: bool
+    tier: str
+    min_coloc_pph4: float
+    n_snps: int
+
+
+def compute_pairwise_coloc_pph4(
+    beta1: np.ndarray,
+    se1: np.ndarray,
+    beta2: np.ndarray,
+    se2: np.ndarray,
+    *,
+    p1: float = 1e-4,
+    p2: float = 1e-4,
+    p12: float = 1e-5,
+    prior_var: float = 0.04,
+) -> float:
+    """Compute Wakefield ABF pairwise colocalization posterior PP.H4 for two traits."""
+    b1 = np.asarray(beta1, dtype=np.float64)
+    s1 = np.asarray(se1, dtype=np.float64)
+    b2 = np.asarray(beta2, dtype=np.float64)
+    s2 = np.asarray(se2, dtype=np.float64)
+    mask = np.isfinite(b1) & np.isfinite(s1) & (s1 > 0.0) & np.isfinite(b2) & np.isfinite(s2) & (s2 > 0.0)
+    if int(np.sum(mask)) < 2:
+        return float("nan")
+    labf1 = _wakefield_log_abf(b1[mask], s1[mask], prior_var)
+    labf2 = _wakefield_log_abf(b2[mask], s2[mask], prior_var)
+    l0 = 0.0
+    l1 = math.log(p1) + _logsumexp_1d(labf1)
+    l2 = math.log(p2) + _logsumexp_1d(labf2)
+    # H3: distinct causal variants (i != j)
+    l12_all = _logsumexp_1d(labf1) + _logsumexp_1d(labf2)
+    l_same = _logsumexp_1d(labf1 + labf2)
+    if l12_all > l_same + 1e-12:
+        l3 = math.log(p1) + math.log(p2) + l12_all + math.log1p(-math.exp(l_same - l12_all))
+    else:
+        l3 = -math.inf
+    l4 = math.log(p12) + l_same
+    denom = _logsumexp_1d(np.array([l0, l1, l2, l3, l4], dtype=np.float64))
+    return float(math.exp(l4 - denom))
+
+
+def stratify_hyprcoloc_tier(
+    betas_by_trait: Mapping[str, np.ndarray],
+    ses_by_trait: Mapping[str, np.ndarray],
+    *,
+    anchor_trait: str,
+    min_coloc_pph4: float = 0.80,
+    prior_var: float = 0.04,
+) -> StratifiedHyPrColocOut:
+    """Stratify joint multi-trait HyPrColoc against anchor-disease pairwise PP.H4.
+
+    Prevents secondary-trait-only colocalization (e.g. LDL/HDL/TG colocalizing while
+    the anchor disease trait is null) from silently passing H2 certification:
+      - ``H2_CERTIFIED_ANCHOR_TRAIT``: joint_pass AND pairwise_anchor_pass
+      - ``H2_SECONDARY_ONLY_NON_ANCHOR``: joint_pass AND NOT pairwise_anchor_pass
+      - ``H1_SUGGESTIVE``: otherwise
+    """
+    if anchor_trait not in betas_by_trait or anchor_trait not in ses_by_trait:
+        raise ValueError(f"anchor_trait {anchor_trait!r} missing from betas_by_trait/ses_by_trait")
+    trait_names = list(betas_by_trait.keys())
+    beta_mat = np.vstack([np.asarray(betas_by_trait[t], dtype=np.float64) for t in trait_names])
+    se_mat = np.vstack([np.asarray(ses_by_trait[t], dtype=np.float64) for t in trait_names])
+    snps = [f'snp_{i}' for i in range(int(beta_mat.shape[1]))]
+    joint_out = compute_hyprcoloc(beta_mat, se_mat, snps=snps, trait_names=trait_names, prior_var=prior_var)
+    joint_pp = float('nan') if (isinstance(joint_out.pp_coloc, Lifted) and joint_out.pp_coloc.is_missing) else float(joint_out.pp_coloc.unwrap() if isinstance(joint_out.pp_coloc, Lifted) else joint_out.pp_coloc)
+
+    b_anchor = np.asarray(betas_by_trait[anchor_trait], dtype=np.float64)
+    s_anchor = np.asarray(ses_by_trait[anchor_trait], dtype=np.float64)
+    pairwise: dict[str, float] = {}
+    best_trait: str | None = None
+    best_val = float("-inf")
+    for t in trait_names:
+        if t == anchor_trait:
+            continue
+        pph4 = compute_pairwise_coloc_pph4(
+            b_anchor,
+            s_anchor,
+            np.asarray(betas_by_trait[t], dtype=np.float64),
+            np.asarray(ses_by_trait[t], dtype=np.float64),
+            prior_var=prior_var,
+        )
+        pairwise[t] = pph4
+        if math.isfinite(pph4) and pph4 > best_val:
+            best_val = pph4
+            best_trait = t
+
+    max_pw = best_val if math.isfinite(best_val) else float("nan")
+    joint_pass = math.isfinite(joint_pp) and joint_pp >= min_coloc_pph4
+    pairwise_pass = math.isfinite(max_pw) and max_pw >= min_coloc_pph4
+
+    if joint_pass and pairwise_pass:
+        tier = "H2_CERTIFIED_ANCHOR_TRAIT"
+    elif joint_pass and not pairwise_pass:
+        tier = "H2_SECONDARY_ONLY_NON_ANCHOR"
+    else:
+        tier = "H1_SUGGESTIVE"
+
+    return StratifiedHyPrColocOut(
+        anchor_trait=anchor_trait,
+        joint_pp=joint_pp,
+        pairwise_pph4=pairwise,
+        max_anchor_pairwise_pph4=max_pw,
+        best_secondary_trait=best_trait,
+        joint_pass=joint_pass,
+        pairwise_anchor_pass=pairwise_pass,
+        tier=tier,
+        min_coloc_pph4=min_coloc_pph4,
+        n_snps=int(beta_mat.shape[1]),
     )
