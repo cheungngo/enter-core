@@ -1,0 +1,13 @@
+{
+  "claim_registry_digest": "48f5cc4d0cd3432b653bb9d9c82e98bd5b2cf6aaecabdc45f7402cde4ffeec89",
+  "claims_valid": true,
+  "n_claims": 55,
+  "non_transfer": {
+    "automatic_causal_inference": false,
+    "automatic_clinical_efficacy": false,
+    "bar_increment": 0
+  },
+  "release": "1.0.0",
+  "sis_version": "1.0",
+  "status": "READY"
+}

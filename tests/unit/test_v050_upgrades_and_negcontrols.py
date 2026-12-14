@@ -18,7 +18,7 @@ from enter_core.testing.negative_controls import run_negative_control_suite
 
 class TestV050UpgradesAndNegativeControls(unittest.TestCase):
     def test_version_is_050(self) -> None:
-        self.assertEqual(enter_core.__version__, "0.6.0")
+        self.assertEqual(enter_core.__version__, "1.0.0")
         self.assertEqual(enter_core.BAR_INCREMENT, 0)
 
     def test_negative_control_suite_all_pass(self) -> None:
