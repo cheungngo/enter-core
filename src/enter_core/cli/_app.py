@@ -3,15 +3,63 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
+import json
+import platform
 import sys
 from pathlib import Path
 from typing import Sequence
 
+import numpy as np
+import scipy
+
+from enter_core._version import (
+    __evidence_schema_version__,
+    __missingness_schema_version__,
+    __result_schema_version__,
+    __sis_version__,
+    __version__,
+)
+from enter_core.capabilities import get_capabilities
 from enter_core.claims.registry import REGISTRY, generate_claims_table
 from enter_core.governance.ledger import verify_from_config
 from enter_core.governance.lockfile import LockfileError, pin_lockfile
 from enter_core.governance.strict_json import dumps_strict
 from enter_core.lint.ast_guard import lint_path
+
+
+def _cmd_version(_args: argparse.Namespace) -> int:
+    print(f"enter-core {__version__} (ENTER-SIS {__sis_version__})")
+    return 0
+
+
+def _cmd_doctor(_args: argparse.Namespace) -> int:
+    def _has(mod: str) -> str:
+        return "AVAILABLE" if importlib.util.find_spec(mod) is not None else "OPTIONAL (not installed)"
+
+    lines = [
+        "ENTER-CORE ENVIRONMENT REPORT",
+        f"Package version:              {__version__}",
+        f"ENTER-SIS version:            {__sis_version__}",
+        f"Python version:               {platform.python_version()}",
+        f"Numerical backend:            NumPy {np.__version__} / SciPy {scipy.__version__}",
+        "Core types:                   AVAILABLE",
+        "Probability kernel:           AVAILABLE",
+        f"Claims registry:              AVAILABLE ({len(REGISTRY.all_entries())} claims)",
+        f"Governance dependencies:      yaml={_has('yaml')}, jsonschema={_has('jsonschema')}",
+        f"Parquet support:              {_has('pyarrow')}",
+        f"Spatial support:              {_has('shapely')}",
+        f"Result schema:                v{__result_schema_version__}",
+        f"Missingness schema:           v{__missingness_schema_version__}",
+        f"Evidence schema:              v{__evidence_schema_version__}",
+    ]
+    print("\n".join(lines))
+    return 0
+
+
+def _cmd_capabilities(_args: argparse.Namespace) -> int:
+    print(dumps_strict(get_capabilities().to_dict()))
+    return 0
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
@@ -92,15 +140,94 @@ def _cmd_claims(args: argparse.Namespace) -> int:
             return 1
         print(f"claims register valid ({len(REGISTRY.all_entries())} claims)")
         return 0
+    if args.claims_cmd == "collect":
+        root = Path(args.repo_root) if args.repo_root else None
+        errors, stats = REGISTRY.collect_evidence(repo_root=root)
+        payload = {"status": "FAILED" if errors else "PASSED", "stats": stats, "errors": errors}
+        print(dumps_strict(payload))
+        return 1 if errors else 0
+    if args.claims_cmd == "report":
+        entries = REGISTRY.all_entries()
+        report = {
+            "version": __version__,
+            "registry_digest": REGISTRY.registry_digest(),
+            "n_claims": len(entries),
+            "by_status": {},
+            "by_verification": {},
+        }
+        for e in entries:
+            sk = e.status.value
+            report["by_status"][sk] = (report["by_status"][sk] + 1) if sk in report["by_status"] else 1
+            vk = e.verification_level.value
+            report["by_verification"][vk] = (
+                (report["by_verification"][vk] + 1) if vk in report["by_verification"] else 1
+            )
+        print(dumps_strict(report))
+        return 0
     if args.claims_cmd == "table":
         print(generate_claims_table(fmt=args.format), end="")
         return 0
     return 2
 
 
+def _cmd_result(args: argparse.Namespace) -> int:
+    if args.result_cmd != "validate":
+        return 2
+    p = Path(args.input)
+    if not p.exists():
+        print(f"FILE NOT FOUND: {args.input}", file=sys.stderr)
+        return 2
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"INVALID JSON: {exc}", file=sys.stderr)
+        return 1
+    errors: list[str] = []
+    if not isinstance(data, dict):
+        errors.append("Root JSON must be an object.")
+    else:
+        for req in ("schema", "value", "provenance"):
+            if req not in data and "schema_version" not in data:
+                errors.append(f"Missing required field: {req}")
+        if "bar_increment" in data and data["bar_increment"] != 0:
+            errors.append(f"Non-transfer violation: bar_increment={data['bar_increment']!r} != 0")
+    print(dumps_strict({"status": "FAILED" if errors else "PASSED", "errors": errors}))
+    return 1 if errors else 0
+
+
+def _cmd_release(args: argparse.Namespace) -> int:
+    if args.release_cmd != "readiness":
+        return 2
+    claim_errors = REGISTRY.validate()
+    payload = {
+        "release": __version__,
+        "sis_version": __sis_version__,
+        "claims_valid": len(claim_errors) == 0,
+        "n_claims": len(REGISTRY.all_entries()),
+        "claim_registry_digest": REGISTRY.registry_digest(),
+        "non_transfer": {
+            "bar_increment": 0,
+            "automatic_causal_inference": False,
+            "automatic_clinical_efficacy": False,
+        },
+        "status": "READY" if len(claim_errors) == 0 else "NO_GO",
+    }
+    print(dumps_strict(payload))
+    return 0 if len(claim_errors) == 0 else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="enter", description="enter_core governance, lint, and claims CLI.")
     sub = parser.add_subparsers(dest="cmd")
+
+    p_ver_str = sub.add_parser("version", help="Print enter-core and ENTER-SIS version.")
+    p_ver_str.set_defaults(func=_cmd_version)
+
+    p_doc = sub.add_parser("doctor", help="Print enter-core environment and schema diagnostics.")
+    p_doc.set_defaults(func=_cmd_doctor)
+
+    p_cap = sub.add_parser("capabilities", help="Emit ENTER-SIS 1.0 capability advertisement JSON.")
+    p_cap.set_defaults(func=_cmd_capabilities)
 
     p_ver = sub.add_parser("verify", help="Verify caches against lockfile (fail-closed by default).")
     p_ver.add_argument("--config", required=True)
@@ -121,13 +248,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     p_lint.add_argument("paths", nargs="+")
     p_lint.set_defaults(func=_cmd_lint)
 
-    p_cl = sub.add_parser("claims", help="Validate claims register or generate paper tables.")
+    p_cl = sub.add_parser("claims", help="Validate claims register, collect evidence, or generate paper tables.")
     cl_sub = p_cl.add_subparsers(dest="claims_cmd")
-    p_cl_val = cl_sub.add_parser("validate", help="Validate claims/register.yaml against code.")
+    p_cl_val = cl_sub.add_parser("validate", help="Validate claims register against code.")
     p_cl_val.set_defaults(func=_cmd_claims)
+    p_cl_col = cl_sub.add_parser("collect", help="Verify linked test files and symbols exist on disk.")
+    p_cl_col.add_argument("--repo-root", default=None)
+    p_cl_col.set_defaults(func=_cmd_claims)
+    p_cl_rep = cl_sub.add_parser("report", help="Generate JSON claims validation dossier.")
+    p_cl_rep.set_defaults(func=_cmd_claims)
     p_cl_tbl = cl_sub.add_parser("table", help="Render claims table.")
     p_cl_tbl.add_argument("--format", choices=["markdown", "latex"], default="markdown")
     p_cl_tbl.set_defaults(func=_cmd_claims)
+
+    p_res = sub.add_parser("result", help="Validate serialized scientific result artifacts.")
+    res_sub = p_res.add_subparsers(dest="result_cmd")
+    p_res_val = res_sub.add_parser("validate", help="Validate a serialized Result JSON file.")
+    p_res_val.add_argument("--input", required=True)
+    p_res_val.set_defaults(func=_cmd_result)
+
+    p_rel = sub.add_parser("release", help="Release readiness checks.")
+    rel_sub = p_rel.add_subparsers(dest="release_cmd")
+    p_rel_rdy = rel_sub.add_parser("readiness", help="Emit release readiness JSON summary.")
+    p_rel_rdy.set_defaults(func=_cmd_release)
 
     try:
         ns = parser.parse_args(argv)

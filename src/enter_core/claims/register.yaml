@@ -76,7 +76,7 @@
   non_transfer: "Requires accurate covariance specification; falls back to non-directional ACAT if variance degenerates."
   evidence:
     reference:
-      - tests/unit/test_numerics_combine.py::TestCombine::test_correlated_stouffer
+      - tests/unit/test_numerics_combine.py::TestCombine::test_correlated_stouffer_and_weyl
   citations: [stouffer1949]
   owners: [statistics]
 
@@ -516,7 +516,7 @@
 - id: LD.KRIGING_COUPLED
   function: enter_core.ld.plink.kriging_ld_eps_op_coupled
   status: ALGORITHMIC_GUARD
-  scope: "Local LD-coupled vs. global Kriging LD mismatch audit (max_{j!=i} |R_ij| >= r_thr) promoted from Study 086SvE v4.0."
+  scope: "Conditional-prediction angular discrepancy diagnostic (1 - cos(z_obs, z_hat)) on LD-coupled vs. global variants (max_{j!=i} |R_ij| >= r_thr); directional discrepancy metric, not an operator-norm matrix distance."
   non_transfer: "Low coupled eps_op rules out severe local LD sign mismatch; it does not certify causal variant identity."
   evidence:
     reference:
@@ -538,7 +538,7 @@
 - id: META.RESIDUALIZE_SIGNATURE
   function: enter_core.meta.residualize.residualize_confounder_signature
   status: VALIDATED
-  scope: "OLS confounder-signature residualization (e.g. chronic antipsychotic DE) with bootstrap 95% CIs promoted from Study 086SvCp2 v5.0."
+  scope: "Huber IRLS (default, M-estimation via sqrt(w)-weighted least squares) or OLS confounder-signature residualization on shared adjusted genes with bootstrap 95% CIs."
   non_transfer: "Linear residualization adjusts for linear confounder covariance only; residual confounding may remain."
   evidence:
     reference:

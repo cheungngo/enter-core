@@ -1,8 +1,8 @@
-"""Dual-backfire guarded perturbation scoring & efficacy-gated Pareto frontier — Layer 2.
+"""Dual-signature guarded perturbation scoring & eligible signature Pareto frontier — Layer 2.
 
-Promoted from Study 086SvCp2 v5.0 and 086SvDp2 v3.0 (package provenance only).
-v0.5.0: Fail-closed missing backfire panels (no 0.0 coercion; MISS != 0.0) and
-strict pre-filtering of disqualified compounds before Pareto dominance checks.
+Implements Section 50 (computational signature terminology & explicit non-transfer metadata)
+and EC-028 (full float64 precision without internal rounding). Preserves legacy function
+and field names as compatibility aliases.
 """
 
 from __future__ import annotations
@@ -19,7 +19,11 @@ from enter_core.types import BAR_INCREMENT, Lifted, MissingReason, require_rng
 
 @dataclass(frozen=True)
 class DualBackfireRow:
-    """Single compound dual-backfire reversal audit result."""
+    """Single compound computational signature reversal audit result.
+
+    Computational signature agreement does NOT establish clinical efficacy or safety
+    (``analysis_scope == 'COMPUTATIONAL_SIGNATURE'``, ``bar_increment == 0``).
+    """
 
     compound: str
     n_target_genes: int
@@ -34,6 +38,29 @@ class DualBackfireRow:
     backfire_screen_complete: bool = True
     total_backfire_penalty_lifted: Lifted[float] = Lifted.missing(MissingReason.NOT_EVALUATED)
     bar_increment: int = BAR_INCREMENT
+    analysis_scope: str = "COMPUTATIONAL_SIGNATURE"
+    clinical_efficacy_established: bool = False
+    clinical_safety_established: bool = False
+    causal_mechanism_established: bool = False
+
+    @property
+    def signature_reversal_score(self) -> Lifted[float]:
+        return self.efficacy_restore_z
+
+    @property
+    def composite_signature_score(self) -> Lifted[float]:
+        return self.net_guarded_score
+
+    @property
+    def discordant_signature_flag(self) -> bool:
+        return self.backfire_flag
+
+    @property
+    def passes_declared_computational_guard(self) -> bool:
+        return self.backfire_screen_complete and (not self.backfire_flag)
+
+
+SignatureReversalRow = DualBackfireRow
 
 
 @claim("PERTURB.EFFICACY_PARETO")
@@ -43,12 +70,12 @@ def efficacy_gated_pareto_frontier(
     net_scores: Sequence[float | None],
     backfire_flags: Sequence[bool],
 ) -> tuple[bool, ...]:
-    """Compute strict efficacy-gated Pareto optimality.
+    """Compute strict eligibility-gated Pareto nondominance (Section 50).
 
-    A candidate is eligible iff ``efficacy > 0.0``, ``net_score > 0.0``,
-    ``penalty`` is finite (not ``None``), and ``not backfire_flag``. Dominance
-    is evaluated strictly among eligible candidates so disqualified or toxic
-    compounds can never knock a safe candidate off the Pareto frontier.
+    A candidate is eligible iff ``signature_reversal_score > 0.0``,
+    ``composite_signature_score > 0.0``, ``penalty`` is finite (not ``None``),
+    and ``not discordant_signature_flag``. Dominance is evaluated strictly among
+    eligible candidates.
     """
     n = len(efficacies)
     if not (len(penalties) == n and len(net_scores) == n and len(backfire_flags) == n):
@@ -81,6 +108,9 @@ def efficacy_gated_pareto_frontier(
     return tuple(out)
 
 
+eligible_signature_pareto_frontier = efficacy_gated_pareto_frontier
+
+
 @claim("PERTURB.DUAL_BACKFIRE")
 def score_dual_backfire_reversal(
     perturb_panel: Mapping[str, Mapping[str, float]],
@@ -93,13 +123,7 @@ def score_dual_backfire_reversal(
     n_perm: int = 1000,
     rng: np.random.Generator | None = None,
 ) -> list[DualBackfireRow]:
-    """Score perturbation reversal with dual hazard guards, sign-flip perm-p, and gated Pareto.
-
-    When either backfire panel is unmeasured, ``total_backfire_penalty`` is ``None``,
-    ``total_backfire_penalty_lifted`` and ``net_guarded_score`` are ``Lifted.missing``,
-    ``backfire_screen_complete`` is ``False``, and ``pareto_optimal`` is ``False``
-    so unscreened compounds can never dominate screened candidates (MISS != 0.0).
-    """
+    """Score computational perturbation signature reversal with dual discordant-signature guards (full float64)."""
     gen = require_rng(rng)
     raw_rows: list[dict[str, object]] = []
     for comp, zmap in perturb_panel.items():
@@ -111,12 +135,12 @@ def score_dual_backfire_reversal(
 
         eff_z = float(np.sum(up_vals) / math.sqrt(len(up_vals)))
         inf_lifted = (
-            Lifted.of(round(float(np.sum(inf_vals) / math.sqrt(len(inf_vals))), 4))
+            Lifted.of(float(np.sum(inf_vals) / math.sqrt(len(inf_vals))))
             if inf_vals
             else Lifted.missing(MissingReason.NOT_EVALUATED)
         )
         ltp_lifted = (
-            Lifted.of(round(float(-np.sum(ltp_vals) / math.sqrt(len(ltp_vals))), 4))
+            Lifted.of(float(-np.sum(ltp_vals) / math.sqrt(len(ltp_vals))))
             if ltp_vals
             else Lifted.missing(MissingReason.NOT_EVALUATED)
         )
@@ -130,9 +154,9 @@ def score_dual_backfire_reversal(
         if screen_complete:
             pen_inf = max(0.0, inf_lifted.unwrap())
             pen_ltp = max(0.0, ltp_lifted.unwrap())
-            total_bf: float | None = round(pen_inf + pen_ltp, 4)
+            total_bf: float | None = float(pen_inf + pen_ltp)
             total_bf_lifted = Lifted.of(total_bf)
-            net_val = round(eff_z - penalty_weight * total_bf, 4)
+            net_val = float(eff_z - penalty_weight * total_bf)
             net_lifted = Lifted.of(net_val)
             net_for_pareto: float | None = net_val
         else:
@@ -145,7 +169,7 @@ def score_dual_backfire_reversal(
             signs = gen.choice(np.array([-1.0, 1.0]), size=(n_perm, len(up_vals)))
             u_arr = np.asarray(up_vals, dtype=np.float64)
             null_z = np.sum(signs * u_arr[None, :], axis=1) / math.sqrt(len(up_vals))
-            perm_p = Lifted.of(round(float((1 + int(np.sum(null_z >= eff_z))) / (n_perm + 1)), 5))
+            perm_p = Lifted.of(float((1 + int(np.sum(null_z >= eff_z))) / (n_perm + 1)))
         else:
             perm_p = Lifted.missing(MissingReason.NOT_EVALUATED)
 
@@ -153,7 +177,7 @@ def score_dual_backfire_reversal(
             {
                 "compound": str(comp),
                 "n_target_genes": len(up_vals),
-                "eff_z": round(eff_z, 4),
+                "eff_z": eff_z,
                 "inf_lifted": inf_lifted,
                 "ltp_lifted": ltp_lifted,
                 "total_bf": total_bf,
@@ -199,3 +223,6 @@ def score_dual_backfire_reversal(
         reverse=True,
     )
     return out
+
+
+score_dual_signature_reversal = score_dual_backfire_reversal

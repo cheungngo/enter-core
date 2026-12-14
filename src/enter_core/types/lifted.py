@@ -1,4 +1,4 @@
-"""Reason-preserving lifted missing-value algebra (ADR-001; Oai290/A)."""
+"""Reason-preserving lifted missing-value algebra and typed missingness arrays (ADR-001; Oai290/A)."""
 
 from __future__ import annotations
 
@@ -13,8 +13,30 @@ import numpy as np
 T = TypeVar("T")
 
 
+class Availability(str, Enum):
+    """Orthogonal availability state separating missingness from invalidity."""
+
+    OBSERVED = "observed"
+    MISSING = "missing"
+    INVALID = "invalid"
+    NOT_APPLICABLE = "not_applicable"
+    NOT_EVALUATED = "not_evaluated"
+
+
+class StatisticScale(str, Enum):
+    """Canonical statistical scale preventing silent mixing of incompatible quantities."""
+
+    BETA = "beta"
+    LOG_FOLD_CHANGE = "log_fold_change"
+    Z_SCORE = "z_score"
+    T_STATISTIC = "t_statistic"
+    CORRELATION = "correlation"
+    LOG_ODDS = "log_odds"
+    UNKNOWN = "unknown"
+
+
 class MissingReason(str, Enum):
-    """Canonical union of missingness reasons across cgr_enter and Enter-TWAS."""
+    """Canonical union of missingness reasons across the Enter ecosystem."""
 
     MISSING_INSTRUMENT = "MISSING_INSTRUMENT"
     NOT_PROFILED = "NOT_PROFILED"
@@ -40,6 +62,38 @@ class MissingReason(str, Enum):
     UNDERPOWERED = "UNDERPOWERED"
     NOT_APPLICABLE = "NOT_APPLICABLE"
     EXPERIMENTAL_INPUT = "EXPERIMENTAL_INPUT"
+    # Expanded v1.0.0 canonical reasons (EC-003)
+    INPUT_MISSING = "INPUT_MISSING"
+    INSUFFICIENT_OVERLAP = "INSUFFICIENT_OVERLAP"
+    ZERO_VARIANCE = "ZERO_VARIANCE"
+    ZERO_STANDARD_ERROR = "ZERO_STANDARD_ERROR"
+    RANK_DEFICIENT = "RANK_DEFICIENT"
+    NONCONVERGED = "NONCONVERGED"
+    INVALID_CORRELATION = "INVALID_CORRELATION"
+    INVALID_COVARIANCE = "INVALID_COVARIANCE"
+    ALLELE_UNRESOLVED = "ALLELE_UNRESOLVED"
+    VARIANT_NOT_FOUND = "VARIANT_NOT_FOUND"
+    NUMERICAL_FAILURE = "NUMERICAL_FAILURE"
+    UNCERTAINTY_UNAVAILABLE = "UNCERTAINTY_UNAVAILABLE"
+    INCOMPATIBLE_DOMAIN = "INCOMPATIBLE_DOMAIN"
+    EXPERIMENTAL_ONLY = "EXPERIMENTAL_ONLY"
+    METHOD_UNAVAILABLE = "METHOD_UNAVAILABLE"
+    UNDEFINED_STATISTIC = "UNDEFINED_STATISTIC"
+
+
+_INVALID_REASONS: frozenset[MissingReason] = frozenset(
+    {
+        MissingReason.INVALID_INPUT,
+        MissingReason.NON_FINITE,
+        MissingReason.INVALID_CORRELATION,
+        MissingReason.INVALID_COVARIANCE,
+        MissingReason.INCOMPATIBLE_DOMAIN,
+        MissingReason.DEGENERATE_GEOMETRY,
+        MissingReason.ZERO_STANDARD_ERROR,
+        MissingReason.DIVISION_BY_ZERO,
+        MissingReason.NUMERICAL_FAILURE,
+    }
+)
 
 
 class MissingValueError(ValueError):
@@ -80,6 +134,13 @@ class Lifted(Generic[T]):
         return cls(fv)
 
     @classmethod
+    def of_int(cls, v: Any) -> Lifted[int]:
+        """Construct a Lifted[int] from an exact integer (rejects bool/float)."""
+        if isinstance(v, bool) or not isinstance(v, (int, np.integer)):
+            raise TypeError(f"Lifted.of_int requires an int, got {type(v).__name__}")
+        return cls(int(v))
+
+    @classmethod
     def of_bool(cls, v: Any) -> Lifted[bool]:
         """Construct a Lifted[bool] from an explicit bool (rejects ints/floats)."""
         if not isinstance(v, (bool, np.bool_)):
@@ -99,6 +160,18 @@ class Lifted(Generic[T]):
     @property
     def is_missing(self) -> bool:
         return self._value is None
+
+    @property
+    def availability(self) -> Availability:
+        if self._value is not None:
+            return Availability.OBSERVED
+        if self.reasons & _INVALID_REASONS:
+            return Availability.INVALID
+        if self.reasons == frozenset({MissingReason.NOT_APPLICABLE}):
+            return Availability.NOT_APPLICABLE
+        if self.reasons == frozenset({MissingReason.NOT_EVALUATED}):
+            return Availability.NOT_EVALUATED
+        return Availability.MISSING
 
     def unwrap(self) -> T:
         """Return the underlying value or raise MissingValueError."""
@@ -219,10 +292,142 @@ class Lifted(Generic[T]):
         if self.is_missing:
             return {
                 "status": "MISSING",
+                "availability": self.availability.value,
                 "value": None,
                 "reasons": sorted(r.value for r in self.reasons),
             }
-        return {"status": "OBSERVED", "value": self._value, "reasons": []}
+        return {
+            "status": "OBSERVED",
+            "availability": Availability.OBSERVED.value,
+            "value": self._value,
+            "reasons": [],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class LiftedVector:
+    """Immutable, identifier-aligned vector preserving per-entry missingness and scale."""
+
+    ids: tuple[str, ...]
+    values: np.ndarray
+    observed_mask: np.ndarray
+    missing_reasons: tuple[MissingReason | None, ...]
+    scale: StatisticScale = StatisticScale.UNKNOWN
+
+    def __post_init__(self) -> None:
+        ids_t = tuple(str(i) for i in self.ids)
+        if len(set(ids_t)) != len(ids_t):
+            raise ValueError("LiftedVector requires unique identifiers.")
+        vals = np.array(self.values, dtype=np.float64, copy=True)
+        mask = np.array(self.observed_mask, dtype=bool, copy=True)
+        reasons = tuple(self.missing_reasons)
+        if vals.ndim != 1 or mask.ndim != 1:
+            raise ValueError("LiftedVector requires 1D arrays.")
+        if not (len(ids_t) == vals.size == mask.size == len(reasons)):
+            raise ValueError("LiftedVector ids, values, observed_mask, and missing_reasons must match in length.")
+        for idx in range(vals.size):
+            if mask[idx]:
+                if not math.isfinite(float(vals[idx])):
+                    raise ValueError(f"Observed entry {ids_t[idx]!r} has non-finite value.")
+                if reasons[idx] is not None:
+                    raise ValueError(f"Observed entry {ids_t[idx]!r} cannot carry a missing reason.")
+            else:
+                if reasons[idx] is None:
+                    raise ValueError(f"Missing entry {ids_t[idx]!r} must state a MissingReason.")
+        vals.setflags(write=False)
+        mask.setflags(write=False)
+        object.__setattr__(self, "ids", ids_t)
+        object.__setattr__(self, "values", vals)
+        object.__setattr__(self, "observed_mask", mask)
+        object.__setattr__(self, "missing_reasons", reasons)
+
+    @classmethod
+    def from_lifted(
+        cls,
+        ids: Sequence[str],
+        items: Sequence[Lifted[float] | float],
+        *,
+        scale: StatisticScale = StatisticScale.UNKNOWN,
+    ) -> LiftedVector:
+        ids_t = tuple(str(i) for i in ids)
+        if len(ids_t) != len(items):
+            raise ValueError("ids and items must have equal length.")
+        vals = np.full(len(items), np.nan, dtype=np.float64)
+        mask = np.zeros(len(items), dtype=bool)
+        reasons: list[MissingReason | None] = []
+        for idx, item in enumerate(items):
+            lv = item if isinstance(item, Lifted) else Lifted.of(item)
+            if lv.is_missing:
+                reasons.append(sorted(lv.reasons, key=lambda r: r.value)[0])
+            else:
+                vals[idx] = float(lv.unwrap())
+                mask[idx] = True
+                reasons.append(None)
+        return cls(ids=ids_t, values=vals, observed_mask=mask, missing_reasons=tuple(reasons), scale=scale)
+
+    @property
+    def n_observed(self) -> int:
+        return int(np.sum(self.observed_mask))
+
+    def observed_values(self) -> tuple[tuple[str, ...], np.ndarray]:
+        idx = np.where(self.observed_mask)[0]
+        return tuple(self.ids[int(i)] for i in idx), self.values[idx].copy()
+
+    def reindex(self, new_ids: Sequence[str], *, missing_reason: MissingReason = MissingReason.INPUT_MISSING) -> LiftedVector:
+        pos = {k: i for i, k in enumerate(self.ids)}
+        n = len(new_ids)
+        vals = np.full(n, np.nan, dtype=np.float64)
+        mask = np.zeros(n, dtype=bool)
+        reasons: list[MissingReason | None] = []
+        for j, key in enumerate(new_ids):
+            k = str(key)
+            if k in pos:
+                i = pos[k]
+                vals[j] = self.values[i]
+                mask[j] = self.observed_mask[i]
+                reasons.append(self.missing_reasons[i])
+            else:
+                reasons.append(missing_reason)
+        return LiftedVector(
+            ids=tuple(str(k) for k in new_ids),
+            values=vals,
+            observed_mask=mask,
+            missing_reasons=tuple(reasons),
+            scale=self.scale,
+        )
+
+
+AlignedVector = LiftedVector
+
+
+@dataclass(frozen=True, slots=True)
+class LiftedMatrix:
+    """Immutable 2D matrix with explicit row/col IDs and boolean observation mask."""
+
+    row_ids: tuple[str, ...]
+    col_ids: tuple[str, ...]
+    values: np.ndarray
+    observed_mask: np.ndarray
+
+    def __post_init__(self) -> None:
+        r_ids = tuple(str(r) for r in self.row_ids)
+        c_ids = tuple(str(c) for c in self.col_ids)
+        if len(set(r_ids)) != len(r_ids) or len(set(c_ids)) != len(c_ids):
+            raise ValueError("LiftedMatrix requires unique row and column identifiers.")
+        vals = np.array(self.values, dtype=np.float64, copy=True)
+        mask = np.array(self.observed_mask, dtype=bool, copy=True)
+        if vals.ndim != 2 or mask.ndim != 2 or vals.shape != mask.shape:
+            raise ValueError("LiftedMatrix values and observed_mask must be matching 2D arrays.")
+        if vals.shape != (len(r_ids), len(c_ids)):
+            raise ValueError("LiftedMatrix shape must match (len(row_ids), len(col_ids)).")
+        if np.any(mask & ~np.isfinite(vals)):
+            raise ValueError("Observed entries in LiftedMatrix must be finite.")
+        vals.setflags(write=False)
+        mask.setflags(write=False)
+        object.__setattr__(self, "row_ids", r_ids)
+        object.__setattr__(self, "col_ids", c_ids)
+        object.__setattr__(self, "values", vals)
+        object.__setattr__(self, "observed_mask", mask)
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,7 +508,6 @@ def is_missing_token(value: Any) -> bool:
         if s.startswith("MissingSentinel(") or s.startswith("Lifted.missing(") or s.startswith("⊥("):
             return True
         return False
-    # duck-type MissingSentinel / LiftedValue from standalone repos
     cls_name = type(value).__name__
     if cls_name in {"MissingSentinel", "LiftedValue"}:
         if hasattr(value, "is_missing"):
@@ -325,14 +529,10 @@ def parse_lifted_scalar(
     *,
     default_reason: MissingReason = MissingReason.NOT_EVALUATED,
 ) -> Lifted[float]:
-    """Parse a scalar from CSV/Parquet/JSON into ``Lifted[float]`` without silent zero coercion.
-
-    Handles numeric scalars, ``Lifted``, stringified ``MissingSentinel('...')``,
-    ``Lifted.missing(...)``, ``⊥(...)``, and standard NA/NaN strings losslessly.
-    """
+    """Parse a scalar from CSV/Parquet/JSON into ``Lifted[float]`` without silent zero coercion."""
     if isinstance(value, Lifted):
         if value.is_missing:
-            return Lifted.missing(value.reasons)
+            return Lifted.missing(*value.reasons)
         inner = value.unwrap()
         if isinstance(inner, bool) or not isinstance(inner, (int, float)):
             return Lifted.missing(default_reason)
@@ -359,7 +559,7 @@ def serialize_lifted_value(value: Lifted[Any] | float | None) -> str:
         return f"MissingSentinel({MissingReason.NOT_EVALUATED.name!r})"
     if isinstance(value, Lifted):
         if value.is_missing:
-            reasons_txt = ",".join(r.name for r in value.reasons)
+            reasons_txt = ",".join(sorted(r.name for r in value.reasons))
             return f"MissingSentinel({reasons_txt!r})"
         return str(value.unwrap())
     if isinstance(value, float) and not math.isfinite(value):

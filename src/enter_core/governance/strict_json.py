@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import dataclasses
 import json
 import math
@@ -47,7 +48,7 @@ def _walk_strict(obj: Any) -> Any:
             f.name: _walk_strict(getattr(obj, f.name))
             for f in dataclasses.fields(obj)
         }
-    if isinstance(obj, dict):
+    if isinstance(obj, Mapping):
         return {str(k): _walk_strict(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple)):
         return [_walk_strict(v) for v in obj]

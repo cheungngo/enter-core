@@ -1,5 +1,10 @@
 """Package version and supply-chain provenance for enter_core."""
 
-__version__ = "0.6.0"
+__version__ = "1.0.0"
 __distribution__ = "enter-core"
 __maintainer__ = "Ngo Cheung"
+__sis_version__ = "1.0"
+__result_schema_version__ = "2.0"
+__missingness_schema_version__ = "1.0"
+__evidence_schema_version__ = "2.0"
+__numerical_policy_version__ = "1.0"
