@@ -48,3 +48,21 @@ __all__ = [
     "strict_failures",
     "verify_from_config",
 ]
+
+from enter_core.governance.cache import (
+    CacheManifest,
+    CacheVerificationState,
+    compute_cache_key,
+    digest_ordered_variants,
+    verify_cache_entry,
+)
+from enter_core.governance.gates import (
+    EvidenceAxisState,
+    EvidenceStateVector,
+    GateEvaluation,
+    GateStatus,
+    ReconciliationRecord,
+    StudyFinding,
+    evaluate_five_gates,
+    reconcile_studies,
+)

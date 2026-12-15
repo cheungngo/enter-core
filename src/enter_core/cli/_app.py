@@ -216,6 +216,32 @@ def _cmd_release(args: argparse.Namespace) -> int:
     return 0 if len(claim_errors) == 0 else 1
 
 
+
+def _cmd_registry(args: argparse.Namespace) -> int:
+    from enter_core.registry.core import diff_registries, load_registry_file, validate_registry
+
+    if args.registry_cmd == "validate":
+        reg = load_registry_file(args.path)
+        ok, errs = validate_registry(reg, expected_digest=args.expected_digest)
+        print(json.dumps({"ok": ok, "registry_id": reg.registry_id, "version": reg.version, "content_sha256": reg.content_sha256, "errors": errs}, indent=2))
+        return 0 if ok else 1
+    if args.registry_cmd == "diff":
+        a = load_registry_file(args.path_a)
+        b = load_registry_file(args.path_b)
+        d = diff_registries(a, b)
+        print(json.dumps({
+            "identical": d.identical,
+            "added": list(d.added_keys),
+            "removed": list(d.removed_keys),
+            "modified": list(d.modified_keys),
+            "sign_flips": list(d.sign_flips),
+            "digest_a": d.digest_a,
+            "digest_b": d.digest_b,
+        }, indent=2))
+        return 0 if d.identical else 1
+    return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="enter", description="enter_core governance, lint, and claims CLI.")
     sub = parser.add_subparsers(dest="cmd")
