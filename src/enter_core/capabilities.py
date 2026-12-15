@@ -40,6 +40,14 @@ SUPPORTED_METHODS: frozenset[str] = frozenset(
         "cross_ancestry.subspace.v2",
         "perturbation.signature.v2",
         "claims.register.v2",
+        "provenance.origin.v1",
+        "provenance.execution.v1",
+        "types.quantities.v1",
+        "registry.content_addressed.v1",
+        "governance.cache.v1",
+        "governance.five_gates.v1",
+        "governance.reconcile.v1",
+        "lint.sis101_116.v1",
     }
 )
 
@@ -92,3 +100,57 @@ def check_capabilities(required: Collection[str]) -> tuple[bool, tuple[str, ...]
     caps = get_capabilities()
     missing = tuple(sorted(req for req in required if req not in caps.supported_methods))
     return (len(missing) == 0), missing
+
+
+class CapabilityNegotiationError(RuntimeError):
+    """Raised when a required scientific capability or backend is unavailable."""
+
+
+@dataclass(frozen=True, slots=True)
+class BackendExecutionRecord:
+    """Explicit backend execution provenance replacing silent fallback wrappers."""
+
+    requested_backend: str
+    executed_backend: str
+    backend_version: str
+    fallback_used: bool
+    equivalence_verified: bool
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "requested_backend": self.requested_backend,
+            "executed_backend": self.executed_backend,
+            "backend_version": self.backend_version,
+            "fallback_used": self.fallback_used,
+            "equivalence_verified": self.equivalence_verified,
+        }
+
+
+def require_capability(
+    capability: str,
+    *,
+    requested_backend: str = "enter-core",
+    allow_fallback: bool = False,
+) -> BackendExecutionRecord:
+    """Verify *capability* is advertised by this enter-core installation without silent fallback."""
+    caps = get_capabilities()
+    if capability not in caps.supported_methods:
+        if not allow_fallback:
+            raise CapabilityNegotiationError(
+                f"Required capability {capability!r} is not supported by {requested_backend} "
+                f"v{caps.version} (silent backend substitution is forbidden)."
+            )
+        return BackendExecutionRecord(
+            requested_backend=requested_backend,
+            executed_backend="authorized_fallback",
+            backend_version=caps.version,
+            fallback_used=True,
+            equivalence_verified=False,
+        )
+    return BackendExecutionRecord(
+        requested_backend=requested_backend,
+        executed_backend=f"enter_core::{capability}",
+        backend_version=caps.version,
+        fallback_used=False,
+        equivalence_verified=True,
+    )

@@ -86,3 +86,19 @@ __all__ = [
     "serialize_lifted_value",
     "spawn_rngs",
 ]
+
+from enter_core.types.quantities import (
+    EffectAlleleFrequency,
+    EffectEstimate,
+    GenotypeCovariance,
+    LDMatrix,
+    LogPValue,
+    MinorAlleleFrequency,
+    PosteriorInclusionProbability,
+    PosteriorProbability,
+    SignedLDMatrix,
+    SquaredLDMatrix,
+    StandardError,
+    VariantPairLD,
+    ZScore,
+)

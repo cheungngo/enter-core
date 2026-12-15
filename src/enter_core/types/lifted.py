@@ -79,6 +79,16 @@ class MissingReason(str, Enum):
     EXPERIMENTAL_ONLY = "EXPERIMENTAL_ONLY"
     METHOD_UNAVAILABLE = "METHOD_UNAVAILABLE"
     UNDEFINED_STATISTIC = "UNDEFINED_STATISTIC"
+    # Expanded v1.1.0 canonical missingness contract states
+    NOT_RUN = "NOT_RUN"
+    MISSING_INPUT = "MISSING_INPUT"
+    INSUFFICIENT_INFORMATION = "INSUFFICIENT_INFORMATION"
+    NON_CONVERGED = "NON_CONVERGED"
+    NO_CREDIBLE_SET = "NO_CREDIBLE_SET"
+    BACKEND_UNAVAILABLE = "BACKEND_UNAVAILABLE"
+    BACKEND_FAILURE = "BACKEND_FAILURE"
+    UNIDENTIFIABLE = "UNIDENTIFIABLE"
+    QUARANTINED = "QUARANTINED"
 
 
 _INVALID_REASONS: frozenset[MissingReason] = frozenset(
@@ -287,6 +297,29 @@ class Lifted(Generic[T]):
         if isinstance(self._value, bool) or not isinstance(self._value, (int, float)):
             raise TypeError("abs() requires a numeric Lifted value.")
         return Lifted.of(abs(float(self._value)))
+
+    def to_contract_dict(
+        self,
+        *,
+        origin: str = "EMPIRICAL_DERIVED",
+        method: str = "",
+    ) -> dict[str, Any]:
+        """Serialize to the canonical v1.1 ecosystem missingness JSON contract."""
+        if self.is_missing:
+            return {
+                "state": "MISSING",
+                "reason": sorted(r.value for r in self.reasons)[0] if self.reasons else "UNKNOWN",
+                "value": None,
+                "origin": origin,
+                "method": method,
+            }
+        return {
+            "state": "OBSERVED",
+            "reason": None,
+            "value": self._value,
+            "origin": origin,
+            "method": method,
+        }
 
     def to_dict(self) -> dict[str, Any]:
         if self.is_missing:

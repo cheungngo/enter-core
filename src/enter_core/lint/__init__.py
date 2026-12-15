@@ -23,3 +23,5 @@ __all__ = [
     "lint_python_source",
     "rule_unbounded_walk",
 ]
+
+from enter_core.lint.sis_rules import SIS_RULE_CATALOG, lint_sis_rules, sis_rule_plugin
