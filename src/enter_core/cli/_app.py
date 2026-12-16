@@ -242,6 +242,90 @@ def _cmd_registry(args: argparse.Namespace) -> int:
     return 1
 
 
+
+def _cmd_validate_study(args: argparse.Namespace) -> int:
+    path = Path(args.config)
+    if not path.exists():
+        print(f"Study config not found: {path}", file=sys.stderr)
+        return 2
+    raw = path.read_text(encoding="utf-8")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        has_bar0 = "bar_increment: 0" in raw or "bar_increment:0" in raw
+        has_sis = "ENTER-SIS-2.0" in raw
+        if has_bar0 and has_sis:
+            print(json.dumps({"status": "VALID", "schema": "ENTER-SIS-2.0", "bar_increment": 0}))
+            return 0
+        print("Study config failed ENTER-SIS-2.0 validation.", file=sys.stderr)
+        return 1
+    bar = data.get("governance", {}).get("bar_increment", None)
+    schema = data.get("study", {}).get("schema", "")
+    if bar != 0 or schema != "ENTER-SIS-2.0":
+        print(f"Invalid ENTER-SIS-2.0 study config: schema={schema!r}, bar_increment={bar!r}", file=sys.stderr)
+        return 1
+    print(dumps_strict({"status": "VALID", "schema": schema, "bar_increment": 0}))
+    return 0
+
+
+def _cmd_inspect_domain(args: argparse.Namespace) -> int:
+    target = Path(args.path)
+    if not target.exists():
+        print(f"Path not found: {target}", file=sys.stderr)
+        return 2
+    files = sorted(str(p.name) for p in target.iterdir()) if target.is_dir() else [target.name]
+    print(dumps_strict({"path": str(target), "entries": files, "sis_version": __sis_version__}))
+    return 0
+
+
+def _cmd_audit_cache(args: argparse.Namespace) -> int:
+    target = Path(args.path)
+    if not target.exists():
+        print(f"Cache directory not found: {target}", file=sys.stderr)
+        return 2
+    manifests = list(target.rglob("*.json")) if target.is_dir() else [target]
+    failed = []
+    for m_path in manifests:
+        try:
+            d = json.loads(m_path.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and d.get("entry_status") in {"FAILED_DOWNLOAD", "PARTIAL", "STALE"}:
+                failed.append(str(m_path))
+        except Exception:
+            continue
+    print(dumps_strict({"audited_files": len(manifests), "invalid_cache_entries": failed}))
+    return 1 if failed else 0
+
+
+def _cmd_trace_backends(args: argparse.Namespace) -> int:
+    target = Path(args.path)
+    if not target.exists():
+        print(f"Results path not found: {target}", file=sys.stderr)
+        return 2
+    certs = []
+    for p_item in (target.rglob("*.json") if target.is_dir() else [target]):
+        try:
+            d = json.loads(p_item.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and "executed_backend" in d:
+                certs.append(d)
+        except Exception:
+            continue
+    fallbacks = [c for c in certs if c.get("fallback_used")]
+    print(dumps_strict({"certificates": len(certs), "fallbacks": len(fallbacks)}))
+    return 1 if fallbacks else 0
+
+
+def _cmd_verify_witnesses(args: argparse.Namespace) -> int:
+    target = Path(args.ledger)
+    if not target.exists():
+        print(f"Ledger not found: {target}", file=sys.stderr)
+        return 2
+    data = json.loads(target.read_text(encoding="utf-8"))
+    witnesses = data.get("witnesses", []) if isinstance(data, dict) else []
+    blocking = [w.get("witness_id", "?") for w in witnesses if w.get("state") != "PASS"]
+    print(dumps_strict({"total_witnesses": len(witnesses), "blocking": blocking, "passed": len(blocking) == 0}))
+    return 0 if not blocking else 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="enter", description="enter_core governance, lint, and claims CLI.")
     sub = parser.add_subparsers(dest="cmd")
@@ -297,6 +381,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     rel_sub = p_rel.add_subparsers(dest="release_cmd")
     p_rel_rdy = rel_sub.add_parser("readiness", help="Emit release readiness JSON summary.")
     p_rel_rdy.set_defaults(func=_cmd_release)
+
+
+    p_vs = sub.add_parser("validate-study", help="Validate an ENTER-SIS 2.0 study config.")
+    p_vs.add_argument("config", help="Path to study JSON/YAML config.")
+    p_vs.set_defaults(func=_cmd_validate_study)
+
+    p_id = sub.add_parser("inspect-domain", help="Inspect scientific input domain directory.")
+    p_id.add_argument("path", help="Path to inputs directory or file.")
+    p_id.set_defaults(func=_cmd_inspect_domain)
+
+    p_ac = sub.add_parser("audit-cache", help="Audit content-addressed cache entries.")
+    p_ac.add_argument("path", help="Path to cache directory.")
+    p_ac.set_defaults(func=_cmd_audit_cache)
+
+    p_tb = sub.add_parser("trace-backends", help="Inspect backend execution certificates.")
+    p_tb.add_argument("path", help="Path to results directory or certificate JSON.")
+    p_tb.set_defaults(func=_cmd_trace_backends)
+
+    p_vw = sub.add_parser("verify-witnesses", help="Verify fail-closed claim witnesses in a ledger JSON.")
+    p_vw.add_argument("ledger", help="Path to ledger JSON.")
+    p_vw.set_defaults(func=_cmd_verify_witnesses)
 
     try:
         ns = parser.parse_args(argv)

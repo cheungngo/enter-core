@@ -123,3 +123,65 @@ def verify_cache_entry(
     ):
         return CacheVerificationState.CACHE_REJECTED_INPUT_CHANGED
     return CacheVerificationState.CACHE_HIT_EQUIVALENT
+
+
+class CacheLayer(str, Enum):
+    """Layered scientific cache architecture (CORE-05)."""
+
+    L0_SOURCE = "L0_SOURCE"
+    L1_PARSED = "L1_PARSED"
+    L2_HARMONIZED = "L2_HARMONIZED"
+    L3_STATISTICAL = "L3_STATISTICAL"
+    L4_ADJUDICATION = "L4_ADJUDICATION"
+    L5_PRESENTATION = "L5_PRESENTATION"
+
+
+class CacheEntryStatus(str, Enum):
+    """Explicit cache entry validity status preventing failed downloads from caching."""
+
+    VALID = "VALID"
+    FAILED_DOWNLOAD = "FAILED_DOWNLOAD"
+    PARTIAL = "PARTIAL"
+    STALE = "STALE"
+
+
+@dataclass(frozen=True, slots=True)
+class ScientificCacheKey:
+    """Content-addressed cache key SHA256(D || C || M || P || V) (CORE-05)."""
+
+    data_digest: str
+    config_digest: str
+    method_digest: str
+    policy_digest: str
+    version_digest: str
+    layer: CacheLayer = CacheLayer.L3_STATISTICAL
+
+    def key_digest(self) -> str:
+        payload = {
+            "D": self.data_digest,
+            "C": self.config_digest,
+            "M": self.method_digest,
+            "P": self.policy_digest,
+            "V": self.version_digest,
+            "layer": self.layer.value,
+        }
+        raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def verify_cache_eligibility(
+    *,
+    stored_key: ScientificCacheKey,
+    requested_key: ScientificCacheKey,
+    entry_status: CacheEntryStatus,
+) -> tuple[bool, str]:
+    """Reject failed/partial downloads and mismatched content keys (E103-03)."""
+    if entry_status is CacheEntryStatus.FAILED_DOWNLOAD:
+        return False, "FAILED_DOWNLOAD_NOT_CACHEABLE"
+    if entry_status is CacheEntryStatus.PARTIAL:
+        return False, "PARTIAL_CACHE_REQUIRES_RETRY"
+    if entry_status is CacheEntryStatus.STALE:
+        return False, "STALE_CACHE_INVALIDATED"
+    if stored_key.key_digest() != requested_key.key_digest():
+        return False, "CACHE_KEY_MISMATCH_INPUT_OR_POLICY_CHANGED"
+    return True, "CACHE_HIT_VERIFIED"

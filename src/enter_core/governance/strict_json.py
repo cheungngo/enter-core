@@ -18,7 +18,9 @@ from enter_core.types.pvalue import PValue
 
 def _walk_strict(obj: Any) -> Any:
     """Recursively convert enter_core objects to strict JSON-safe primitives."""
-    if obj is None or isinstance(obj, (bool, int, str)):
+    if obj is None or isinstance(obj, (bool, str)):
+        return obj
+    if isinstance(obj, int):
         return obj
     if isinstance(obj, float):
         if not math.isfinite(obj):
