@@ -1,6 +1,6 @@
-# enter-core `v1.0.0`
+# enter-core `v2.0.0`
 
-**Audited statistical, missingness-aware, and governance-enforced computational genetics library implementing the ENTER Scientific Interface Standard (`ENTER-SIS 1.0`).**
+**Audited statistical, missingness-aware, and governance-enforced computational genetics library implementing the ENTER Scientific Interface Standard (`ENTER-SIS 2.0`).**
 
 `enter-core` provides mathematically verified statistical kernels, typed missingness algebra ($\perp_{\text{MISS}} \neq 0.0$), deep-immutable result envelopes with transitive provenance, and machine-verified claims governance for computational genetics, colocalization, LD matrix conditioning, meta-analysis, cross-ancestry geometry, spatial transcriptomics, and perturbation signature analysis.
 
@@ -20,7 +20,7 @@ pip install enter-core
 pip install "enter-core[governance,reference,dev]"
 ```
 
-## Scientific Capability Matrix (`ENTER-SIS 1.0`)
+## Scientific Capability Matrix (`ENTER-SIS 2.0`)
 
 | Domain | Key Entry Points | Core Guarantees |
 |---|---|---|
@@ -45,7 +45,7 @@ from enter_core import (
     solve_linear_system,
 )
 
-# 1. Inspect ENTER-SIS 1.0 capabilities
+# 1. Inspect ENTER-SIS 2.0 capabilities
 caps = get_capabilities()
 print(caps.version, caps.sis_version, caps.claim_registry_digest[:12])
 
@@ -68,7 +68,7 @@ print(sol.solver, sol.backward_error)
 ```bash
 python -m enter_core.cli.main version             # Package & schema versions
 python -m enter_core.cli.main doctor              # Environment & dependency audit
-python -m enter_core.cli.main capabilities        # ENTER-SIS 1.0 capability JSON
+python -m enter_core.cli.main capabilities        # ENTER-SIS 2.0 capability JSON
 python -m enter_core.cli.main lint src/           # Scientific AST guardrails
 python -m enter_core.cli.main claims validate     # Validate 55 registered claims
 python -m enter_core.cli.main claims collect      # AST-verify all test evidence paths
@@ -79,6 +79,6 @@ python -m enter_core.cli.main release readiness   # Go/No-Go release readiness J
 
 ## Documentation
 
-- [ENTER-SIS 1.0 Specification](docs/ENTER_SIS_1_0.md)
+- [ENTER-SIS 2.0 Specification](docs/ENTER_SIS_1_0.md)
 - [Release Criteria & Governance Gates](docs/RELEASE_CRITERIA.md)
 - [Changelog](CHANGELOG.md)

@@ -37,7 +37,7 @@ from enter_core.types.lifted import (
 
 
 def test_version_060() -> None:
-    assert enter_core.__version__ == "1.1.0"
+    assert enter_core.__version__ == "2.0.0"
 
 
 def test_parse_lifted_scalar_missing_sentinel_roundtrip() -> None:
