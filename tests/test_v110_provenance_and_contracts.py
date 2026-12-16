@@ -62,7 +62,7 @@ from enter_core.types.quantities import (
 
 
 def test_version_and_standing_invariants() -> None:
-    assert __version__ == "2.0.0"
+    assert __version__ == "2.1.0"
     assert __sis_version__ == "2.0"
     assert __missingness_schema_version__ == "2.0"
     assert EMPIRICAL_PROMOTION_REQUIRES_EMPIRICAL_LINEAGE is True

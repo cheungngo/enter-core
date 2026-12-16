@@ -1,0 +1,24 @@
+[scientific_interface]
+minimum = "2.0"
+maximum_tested = "2.1"
+
+[package]
+name = "enter-core"
+version = "2.1.0"
+
+[capabilities]
+provides = [
+    "multiplicity.bh.v1",
+    "combine.acat.logspace.v1",
+    "mr.wald.first_order.v1",
+    "mr.ivw.fixed.v1",
+    "mr.ivw.mre.v1",
+    "correlation.steiger.dependent.v1",
+    "mr.steiger.directionality.v1",
+    "coloc.pairwise.abf.v1",
+    "enrichment.cis_window.chi2.v1",
+    "ldsc.partitioned.v1",
+    "missingness.lifted.v2",
+    "result.provenance.v2",
+    "lint.ent201_220.v1",
+]

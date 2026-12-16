@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enter.grok.me/schemas/enter_core/semantic_registry@2.json",
+  "title": "ENTER-SIS 2.0 Canonical Scientific Semantic Registry",
+  "type": "object",
+  "required": ["schema_version", "entries"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "kind", "description", "aliases", "allowed_actions", "introduced_in"],
+        "properties": {
+          "code": {"type": "string"},
+          "kind": {"enum": ["condition", "action", "availability", "information", "execution", "exclusion_reason"]},
+          "description": {"type": "string"},
+          "aliases": {"type": "array", "items": {"type": "string"}},
+          "allowed_actions": {"type": "array", "items": {"type": "string"}},
+          "introduced_in": {"type": "string"}
+        }
+      }
+    }
+  }
+}

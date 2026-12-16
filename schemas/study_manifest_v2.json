@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enter.grok.me/schemas/enter_core/study_manifest@2.json",
+  "title": "ENTER-SIS 2.0 Study Output Manifest",
+  "type": "object",
+  "required": [
+    "study_id",
+    "bar_increment",
+    "input_hashes",
+    "repository_commits",
+    "cache_origin",
+    "statistic_backends",
+    "replication_status"
+  ],
+  "properties": {
+    "study_id": {"type": "string"},
+    "bar_increment": {"const": 0},
+    "input_hashes": {"type": "object", "additionalProperties": {"type": "string"}},
+    "repository_commits": {"type": "object", "additionalProperties": {"type": "string"}},
+    "cache_origin": {"enum": ["EMPIRICAL_CACHE_VERIFIED", "UNVERIFIED_CACHE", "NO_CACHE"]},
+    "statistic_backends": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["backend", "implementation", "version"],
+        "properties": {
+          "backend": {"type": "string"},
+          "implementation": {"type": "string"},
+          "version": {"type": "string"},
+          "fallback_used": {"type": "boolean"}
+        }
+      }
+    },
+    "replication_status": {"type": "string"}
+  }
+}

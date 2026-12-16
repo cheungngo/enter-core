@@ -1,4 +1,4 @@
-# enter-core `v2.0.0`
+# enter-core `v2.1.0`
 
 **Audited statistical, missingness-aware, and governance-enforced computational genetics library implementing the ENTER Scientific Interface Standard (`ENTER-SIS 2.0`).**
 
@@ -82,3 +82,8 @@ python -m enter_core.cli.main release readiness   # Go/No-Go release readiness J
 - [ENTER-SIS 2.0 Specification](docs/ENTER_SIS_1_0.md)
 - [Release Criteria & Governance Gates](docs/RELEASE_CRITERIA.md)
 - [Changelog](CHANGELOG.md)
+
+## v2.1.0 (ENTER-SIS 2.0 Plan I & II Complete)
+- Added `enter_core.study_stats` (EC-1/EC-2): `bh_fdr_array`, `acat_array`, `mr_wald_ratio`, `mr_ivw`, and `steiger_directionality_test`.
+- Added `enter_core.contracts.semantic_registry` (EC-3/EC-4/EC-7..EC-14): canonical semantic registry, multidimensional availability algebra, uncertainty & parameter-kind type system, execution witnesses, precision budgets, calibration scope certificates, `ScientificResultV2`, and study manifest validation.
+- Added Scientific Claim Linter 2.0 (`ENT201`–`ENT220`), `compatibility.toml`, and GitHub Actions CI.

@@ -50,7 +50,7 @@ from enter_core.provenance.backend_trace import (
 
 class TestEnterCoreV200SIS2(unittest.TestCase):
     def test_version_and_sis_2_0(self) -> None:
-        self.assertEqual(__version__, "2.0.0")
+        self.assertEqual(__version__, "2.1.0")
         self.assertEqual(__sis_version__, "2.0")
         self.assertEqual(len(ESI_INVARIANTS), 18)
 
@@ -112,7 +112,7 @@ class TestEnterCoreV200SIS2(unittest.TestCase):
             config_digest="sha256:cfg1",
             method_digest="sha256:ldsc_v3",
             policy_digest="sha256:sis2",
-            version_digest="2.0.0",
+            version_digest="2.1.0",
             layer=CacheLayer.L3_STATISTICAL,
         )
         k_with_rep = ScientificCacheKey(
@@ -120,7 +120,7 @@ class TestEnterCoreV200SIS2(unittest.TestCase):
             config_digest="sha256:cfg1",
             method_digest="sha256:ldsc_v3",
             policy_digest="sha256:sis2",
-            version_digest="2.0.0",
+            version_digest="2.1.0",
             layer=CacheLayer.L3_STATISTICAL,
         )
         ok_failed, reason_failed = verify_cache_eligibility(

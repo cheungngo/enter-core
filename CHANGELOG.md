@@ -1,3 +1,6 @@
+## [2.1.0] - 2026-12-16
+- Implemented Plan I (EC-1..EC-6) and Plan II (EC-7..EC-14): array-level BH/ACAT wrappers, typed MR primitives & sample-size Steiger directionality, canonical semantic registry, availability algebra, execution witnesses, precision certificates, calibration scope certificates, study manifest validator, ENT201-ENT220 linter, compatibility.toml, and CI.
+
 # Changelog
 
 All notable changes to `enter-core` are documented in this file.

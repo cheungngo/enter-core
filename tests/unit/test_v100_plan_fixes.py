@@ -483,7 +483,7 @@ def test_lifted_vector_and_matrix_immutable_and_strict_json() -> None:
 def test_layer1_capabilities_policy_solvers_and_formatters() -> None:
     caps = get_capabilities()
     assert caps.sis_version == "2.0"
-    assert caps.version == "2.0.0"
+    assert caps.version == "2.1.0"
     ok, missing = check_capabilities(["coloc.hyprcoloc.v2"])
     assert ok is True and missing == ()
     ok2, missing2 = check_capabilities(["NONEXISTENT.METHOD"])
