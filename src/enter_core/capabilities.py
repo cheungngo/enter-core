@@ -48,6 +48,13 @@ SUPPORTED_METHODS: frozenset[str] = frozenset(
         "governance.five_gates.v1",
         "governance.reconcile.v1",
         "lint.sis101_116.v1",
+        "lint.ent201_220.v1",
+        "multiplicity.bh.v1",
+        "mr.wald.first_order.v1",
+        "mr.ivw.fixed.v1",
+        "mr.ivw.mre.v1",
+        "mr.steiger.directionality.v1",
+        "provenance.backend_reporting.v1",
     }
 )
 

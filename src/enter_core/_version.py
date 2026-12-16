@@ -2,7 +2,7 @@
 
 __distribution__ = "enter-core"
 __maintainer__ = "Ngo Cheung"
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 __sis_version__ = "2.0"
 __numerical_policy_version__ = "2.0"
 __result_schema_version__ = "2.0"
